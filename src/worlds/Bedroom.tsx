@@ -6,7 +6,7 @@ import { sfx, startHeavyBreath, stopHeavyBreath, type Sfx } from '../audio/audio
 import { get, set, useGame, subscribe } from '../state/store';
 import { registerActRunner, startHogwarts, startFountain, startProposal } from '../story/engine';
 import type { Act } from '../story/script';
-import { anch, tk, tkx, dsc, mood, wet, HEADW, BODY } from './anchors';
+import { anch, tk, tkx, dsc, mood, wet, HEADW, BODY, CINE } from './anchors';
 import { DiscoLights, PetalRain, BubbleBurst, BeachBall, Birds, Scorpions, Fireflies, Rain } from './Effects';
 import { BeachSet, PoolSet, SKY } from './BeachSet';
 import { ProposalSet } from './Proposal';
@@ -90,18 +90,9 @@ const Bench = ({ c = '#8a6a4a' }: { c?: string }) => (<group position={[-0.15, 0
 function SecretFeather() {
   const last = useRef(0);
   const g = useRef<THREE.Group>(null!);
-  useFrame(({ clock }) => {
-  if (g.current) {
-    g.current.position.y =
-      1.15 + Math.sin(clock.elapsedTime * 1.6) * 0.012;
-  }
-}); // gentle float
+  useFrame(({ clock }) => { if (g.current) g.current.position.y = 0.66 + Math.sin(clock.elapsedTime * 1.6) * 0.012; });   // gentle float
   return (
-    <group
-  ref={g}
-  position={[2.08, 1.10, -1.78]}
-  rotation={[0.08, 0.7, 0.05]}
->
+    <group ref={g} position={[1.5, 0.66, -2.2]} rotation={[0.08, 0.7, 0.05]}>
       {/* vane */}
       <mesh scale={[0.3, 0.012, 0.06]}><sphereGeometry args={[1, 16, 10]} /><meshStandardMaterial color="#ffffff" roughness={0.9} emissive="#fff6dc" emissiveIntensity={0.35} /></mesh>
       {/* quill */}
@@ -790,7 +781,11 @@ function Scene({ ctl }: { ctl: Ctl }) {
     const beachCamX = onB ? L(L(st.current.x, -0.5, bb), 2.6, R2.sw) : L(L(st.current.x, -0.5, bb), 3.4, R2.sw);
     cam.position.set(beachCamX, L(L(onP ? 2.6 : 2.6, 5.0, bb) - 0.3 * R2.bw, 2.5, R2.sw), L(camZ, 3.8, R2.sw));
     cam.lookAt(beachLookX, L(L(1.2, 1.15, bb) + 0.5 * R2.bw, 1.05, R2.sw), beachLookZ);
-    if (worldNow === 'hogwarts') {   // secret magic-school world: every area has its own camera
+    if (worldNow === 'hogwarts' && CINE.on) {   // the opening film / broom flight: the director drives the camera
+      const f0 = CINE.cam.fov; propFov = asp >= 1.6 ? f0 : Math.min(86, f0 * 1.6 / asp);
+      cam.fov = propFov; cam.far = 3000; cam.position.copy(CINE.cam.pos); cam.lookAt(CINE.cam.look);
+    } else if (worldNow === 'hogwarts') {   // secret magic-school world: every area has its own camera
+      cam.far = 1000;
       const [cx, cy, cz, lx, ly, lz, fv] = HP_CAM[g.hpArea] || HP_CAM.grounds;
       propFov = D(propFov, (asp >= 1.6 ? fv : Math.min(76, fv * 1.6 / asp)) * z, 3, dt);
       cam.fov = propFov; cam.position.set(cx + Math.sin(T * 0.1) * 0.5, cy, cz); cam.lookAt(lx, ly, lz);

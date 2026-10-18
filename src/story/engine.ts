@@ -5,6 +5,8 @@ import { playSoftMusic, onWorldChange, onSongUserPicked, getSongName } from '../
 import { setAmbientWorld, startAmbientIfNeeded, setShowerWater, setIntimateAudio, stopAllAmbient } from '../audio/ambient';
 import { pauseMusic, resumeMusic, stopMusic, playSlot, WORLD_SONGS } from '../audio/music';
 import { BODY, FX } from '../worlds/anchors';
+import { runHpCinema } from './hpCinema';
+import { stopHpAudio } from '../audio/hpAudio';
 import { startProposalMusic, startCrowd, crowdCheer, crowdAww, fireworkSfx, endProposalAudio, startFountainAudio, setFountainTheme } from '../audio/proposalAudio';
 export { startAmbientIfNeeded };
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -241,7 +243,7 @@ const WORLD_REPLAY: Record<string, string> = {
 };
 function leaveProposal() {
   endProposalAudio(); set({ fireworks: false, ringBox: '', ringOpen: false, wish: '', wishUi: '' });
-  if (get().world === 'hogwarts') stopMusic(); else resumeMusic();   // the magic-school soundtrack ends when she leaves
+  if (get().world === 'hogwarts') { stopMusic(); stopHpAudio(); set({ cine: false, cineCh: '', cineText: '', cineWho: '' }); } else resumeMusic();   // the magic-school soundtrack ends when she leaves
 }
 export async function goWorld(id: string, _opts?: { silent?: boolean }) {
   if ((get().world === 'proposal' || get().world === 'fountain' || get().world === 'hogwarts') && id !== get().world) leaveProposal();
@@ -421,13 +423,17 @@ export async function startHogwarts() {
   set({ caption: '' });
   await sleep(600);
   set({ world: 'hogwarts', tod: 'night', outfit: 'hogwarts', pose: 'stand', naked: false, steam: false, showerOn: false, disco: false, rain: false, tint: '', lamp: true,
-    gfHere: true, gfSeated: true, hpArea: 'grounds', hedwigAt: Date.now(), wish: '', wishUi: '', ringBox: '', ringOpen: false, fireworks: false, scene: false, caption: '', clothSeed: Math.floor(Math.random() * 1e9) });
+    gfHere: true, gfSeated: true, hpArea: 'kings', cine: true, cineCh: 'kings', hedwigAt: Date.now(), wish: '', wishUi: '', ringBox: '', ringOpen: false, fireworks: false, scene: false, caption: '', clothSeed: Math.floor(Math.random() * 1e9) });
   setShowerWater(false);
+  const film = runHpCinema();      // the whole opening film: King's Cross → platform 9¾ → the train → the viaduct → Hagrid → wands → brooms → the castle
+  await sleep(700);
+  set({ fade: 0 });
+  await film;
+  if (get().world !== 'hogwarts') return;
   if (WORLD_SONGS.hogwarts?.[0]?.file) { set({ musicWanted: true }); playSlot('hogwarts', 0, true); }
-  await sleep(900);
-  set({ fade: 0, busy: false });
   await sleep(800);
-  play('hp_enter');
+  set({ busy: false });
+  play('hp_after');
 }
 /** jump to another area of the magic-school world (the bar at the bottom of the screen) */
 export async function goHpArea(area: Game['hpArea']) {

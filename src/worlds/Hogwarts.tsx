@@ -5,6 +5,11 @@ import { get, useGame } from '../state/store';
 import { Sky } from './Proposal';
 import { rnd, pickOf, house, radialTex, stoneTex, brickTex, woodTex, grassTex, signTex } from './hpUtil';
 import { GreatHall, CommonRoom, Chamber } from './HogwartsInside';
+import { CINE } from './anchors';
+import { Npcs, Trolley, Wand, SparkBurst, BroomProp } from './hpNpc';
+import { KingsSet, CarriageSet, JourneySet, ShopSet } from './hpSets';
+import { CinemaDriver } from './hpFilm';
+import { hpOwl } from '../audio/hpAudio';
 
 /* ================= HOGWARTS (fan-made, drawn entirely in code) =================
  * Six areas she can switch between with the bar at the bottom: grounds, great hall, platform, quidditch pitch, common room, chamber.
@@ -20,6 +25,11 @@ const LOOK: Record<string, Look> = {
   pitch: { bg: '#7ab4f0', hemi: '#fff6e0', light: 2.4, near: 100, far: 340 },
   common: { bg: '#140a08', hemi: '#ffb878', light: 1.8, near: 40, far: 130 },
   chamber: { bg: '#03100a', hemi: '#60ffa0', light: 1.7, near: 25, far: 110 },
+  sky: { bg: '#3a2a5e', hemi: '#c8b0e8', light: 1.9, near: 60, far: 260 },
+  kings: { bg: '#7c8696', hemi: '#f4efe6', light: 2.1, near: 50, far: 160 },
+  carriage: { bg: '#e8a060', hemi: '#ffd8a0', light: 1.5, near: 80, far: 300 },
+  journey: { bg: '#cfe2f0', hemi: '#fff0e0', light: 2.0, near: 90, far: 1000 },
+  shop: { bg: '#1a120a', hemi: '#ffcf90', light: 1.5, near: 30, far: 90 },
 };
 const WINTER: Record<string, string> = { grounds: '#4a5a8e', platform: '#b8c4d8', pitch: '#a8c4e8' };
 const LIGHTS: Record<string, [string, [number, number, number], number][]> = {
@@ -29,6 +39,11 @@ const LIGHTS: Record<string, [string, [number, number, number], number][]> = {
   pitch: [['#fff4d8', [0, 12, -6], 160], ['#ffffff', [0, 3, 3], 18]],
   common: [['#ff8a40', [0, 1.8, -6], 80], ['#ffcf90', [0, 3, 3], 14]],
   chamber: [['#50ff90', [0, 3, -9], 90], ['#3ad8a0', [0, 3, 3], 14]],
+  sky: [['#ffb878', [0, 5, -3], 45], ['#9ab0ff', [0, 4, 4], 14]],
+  kings: [['#fff0d0', [0, 8, 2], 70], ['#ffe8c8', [0, 3, 6], 14]],
+  carriage: [['#ffc880', [0, 3, 0], 10], ['#ffd8a0', [0, 3, 3], 6]],
+  journey: [['#ffd8a0', [0, 20, 0], 10], ['#ffd8a0', [0, 10, 10], 6]],
+  shop: [['#ffb870', [0, 3, 0], 10], ['#ffd8a0', [0, 3, 3], 6]],
 };
 /** per-area camera: [x, y, z, lookX, lookY, lookZ, fov] */
 export const HP_CAM: Record<string, [number, number, number, number, number, number, number]> = {
@@ -41,7 +56,8 @@ function HpEnv() {
   const lA = useRef<THREE.PointLight>(null!), lB = useRef<THREE.PointLight>(null!), tmp = useMemo(() => new THREE.Color(), []);
   useFrame((_, dt) => {
     const g = get(), a = g.hpArea, w = g.hpWinter, L = LOOK[a], k = 1 - Math.exp(-2.4 * dt);
-    hp.bg.lerp(tmp.set(w && WINTER[a] ? WINTER[a] : L.bg), k); hp.hemi.lerp(tmp.set(L.hemi), k); hp.light += (L.light - hp.light) * k; hp.near += (L.near - hp.near) * k; hp.far += (L.far - hp.far) * k;
+    if (CINE.look) { const c = CINE.look; hp.bg.copy(c.bg); hp.hemi.copy(c.hemi); hp.light = c.light; hp.near = c.near; hp.far = c.far; }   // the film grades the picture itself
+    else { hp.bg.lerp(tmp.set(w && WINTER[a] ? WINTER[a] : L.bg), k); hp.hemi.lerp(tmp.set(L.hemi), k); hp.light += (L.light - hp.light) * k; hp.near += (L.near - hp.near) * k; hp.far += (L.far - hp.far) * k; }
     const lt = LIGHTS[a];
     for (const [ref, i] of [[lA, 0], [lB, 1]] as [MutableRefObject<THREE.PointLight>, number][]) {
       const l = ref.current, [c, p, inten] = lt[i]; if (!l) continue;
@@ -67,7 +83,7 @@ function Owl() {
   useFrame(({ clock }, dt) => {
     if (!g.current) return;
     const T = clock.elapsedTime, DUR = 8;
-    if (t0.current < 0 && seen.current === at && !landed.current) t0.current = T;
+    if (t0.current < 0 && seen.current === at && !landed.current) { t0.current = T; hpOwl('screech'); }
     const u = t0.current < 0 ? 1 : Math.min(1, (T - t0.current) / DUR);
     const e = u * u * (3 - 2 * u) * 0.35 + u * 0.65;   // a gentle ease
     if (u < 1) {
@@ -80,7 +96,7 @@ function Owl() {
       landed.current = false; letterY.current = 0;
     } else {
       // perched: little head turns, blinks, wing ruffles
-      if (!landed.current) { landed.current = true; letterY.current = 0.001; }
+      if (!landed.current) { landed.current = true; letterY.current = 0.001; hpOwl('hoot'); }
       g.current.position.set(PERCH.x, PERCH.y + 0.18 + Math.sin(T * 1.6) * 0.004, PERCH.z);
       g.current.rotation.set(0, -0.9 + Math.sin(T * 0.25) * 0.2, 0);
       const ruffle = Math.max(0, Math.sin(T * 0.37)) ** 14;
@@ -113,7 +129,7 @@ function Owl() {
 }
 
 /* ---------------- the castle: a Hogwarts-style silhouette on a cliff ---------------- */
-function Castle3D({ z = -88, s = 1.5, winter = false }: { z?: number; s?: number; winter?: boolean }) {
+export function Castle3D({ z = -88, s = 1.5, winter = false }: { z?: number; s?: number; winter?: boolean }) {
   const win = useRef<THREE.InstancedMesh>(null!), wm = useRef<THREE.MeshBasicMaterial>(null!), flags = useRef<THREE.Mesh[]>([]);
   const towers = useMemo(() => ([[0, 0, 5, 26, 10], [-10, 2, 3.2, 20, 8], [10, 2, 3.2, 22, 9], [-20, -2, 3.6, 16, 7], [20, -3, 3.6, 17, 7.5], [-30, 0, 2.6, 13, 6], [30, 0, 2.6, 12, 6], [0, -8, 4, 34, 13], [-14, -10, 3, 28, 11], [15, -9, 3, 30, 12], [-40, 2, 2.2, 10, 5], [41, 1, 2.4, 11, 5.5]] as number[][]), []);
   const winPts = useMemo(() => { const out: [number, number, number][] = []; towers.forEach(([x, tz, r, h]) => { for (let k = 0; k < 8; k++) out.push([x + Math.sin(-1 + k * 0.28) * r * 1.01, 18 + h * (0.25 + (k % 4) * 0.18), tz + Math.cos(-1 + k * 0.28) * r * 1.01]); }); return out.slice(0, 130); }, [towers]);
@@ -140,7 +156,7 @@ function Castle3D({ z = -88, s = 1.5, winter = false }: { z?: number; s?: number
 }
 
 /* ---------------- brooms ---------------- */
-function Rider({ c1, c2, scarf = false }: { c1: string; c2: string; scarf?: boolean }) {
+export function Rider({ c1, c2, scarf = false }: { c1: string; c2: string; scarf?: boolean }) {
   return (<>
     <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 0]}><cylinderGeometry args={[0.03, 0.03, 1.5, 6]} /><meshStandardMaterial color="#6a4a2c" roughness={1} /></mesh>
     <mesh position={[0, 0, -0.9]} rotation={[-Math.PI / 2, 0, 0]}><coneGeometry args={[0.13, 0.5, 8]} /><meshStandardMaterial color="#8a6a3a" roughness={1} /></mesh>
@@ -173,7 +189,7 @@ function Snowfall({ n = 480, box = [-16, 16, -22, 8, 10] as number[] }) {
 }
 
 /* ---------------- AREA 1: the grounds, Black Lake and Hagrid's hut ---------------- */
-function Grounds({ winter }: { winter: boolean }) {
+export function Grounds({ winter }: { winter: boolean }) {
   const boats = useRef<THREE.Group[]>([]), smoke = useRef<THREE.InstancedMesh>(null!), willow = useRef<THREE.Group[]>([]), eyes = useRef<THREE.InstancedMesh>(null!), motes = useRef<THREE.InstancedMesh>(null!), refl = useRef<THREE.InstancedMesh>(null!);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const B = useMemo(() => Array.from({ length: 7 }, (_, i) => ({ x: -30 + i * 9, z: rnd(-34, -22), sp: rnd(0.35, 0.6), ph: rnd(0, 6.3) })), []);
@@ -236,7 +252,7 @@ function Grounds({ winter }: { winter: boolean }) {
 }
 
 /* ---------------- AREA 3: the platform with the scarlet steam train ---------------- */
-function Platform({ winter }: { winter: boolean }) {
+export function Platform({ winter }: { winter: boolean }) {
   const steam = useRef<THREE.InstancedMesh>(null!), rods = useRef<THREE.Group[]>([]), lampM = useRef<THREE.MeshBasicMaterial>(null!), cwin = useRef<THREE.InstancedMesh>(null!);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const ST = useMemo(() => Array.from({ length: 36 }, () => ({ y: rnd(0, 6), ph: rnd(0, 6), v: rnd(0.8, 1.5) })), []);
@@ -331,15 +347,22 @@ function Pitch({ winter }: { winter: boolean }) {
 }
 
 export function HogwartsSet() {
-  const area = useGame(s => s.hpArea), winter = useGame(s => s.hpWinter);
+  const area = useGame(s => s.hpArea), winter = useGame(s => s.hpWinter), cine = useGame(s => s.cine), ch = useGame(s => s.cineCh);
+  const explore = area === 'grounds' || area === 'hall' || area === 'platform' || area === 'pitch' || area === 'common' || area === 'chamber';
   return (<>
     <HpEnv />
-    {area === 'grounds' && <Grounds winter={winter} />}
+    {area === 'kings' && <KingsSet />}
+    {area === 'carriage' && <CarriageSet />}
+    {area === 'journey' && <JourneySet />}
+    {area === 'shop' && <ShopSet />}
+    {(area === 'grounds' || area === 'sky') && <Grounds winter={winter} />}
     {area === 'hall' && <GreatHall winter={winter} />}
     {area === 'platform' && <Platform winter={winter} />}
     {area === 'pitch' && <Pitch winter={winter} />}
     {area === 'common' && <CommonRoom winter={winter} />}
     {area === 'chamber' && <Chamber />}
-    <Owl />
+    {explore && (!cine || ch === 'grounds') && <Owl />}
+    <Npcs /><Trolley /><Wand id="wand0" /><Wand id="wand1" /><BroomProp id="broom0" /><BroomProp id="broom1" /><SparkBurst />
+    <CinemaDriver />
   </>);
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { get, set, useGame, inFullscreen, type Game } from '../state/store';
 import { play, pick, rail, tap, toggleLamp, goWorld, syncRealTime, ringTap, startProposal, startFountain, startHogwarts, chooseWish, coinTapped, goHpArea, toggleSeason } from '../story/engine';
+import { skipHpCinema } from '../story/hpCinema';
 import type { Act } from '../story/script';
 import { unlockAudio, blip, sfx } from '../audio/audio';
 import { setMusicMuted, chooseSong, isMusicMuted, playSoftMusic, getSongsFor, getSongName, stopMusic } from '../audio/music';
@@ -254,8 +255,20 @@ function WishFlash() {
   return f ? <div key={f} className="wishflash" /> : null;
 }
 
+/** the opening film of the magic-school world: black bars, subtitles, a small Skip button */
+function CineOverlay() {
+  const cine = useGame(g => g.cine), who = useGame(g => g.cineWho), text = useGame(g => g.cineText), key = useGame(g => g.cineKey);
+  useEffect(() => { document.body.classList.toggle('cine', cine); return () => document.body.classList.remove('cine'); }, [cine]);
+  if (!cine) return null;
+  return (<>
+    <div className="cinebar top" /><div className="cinebar bot" />
+    {text && <div className="cinesub" key={key}>{who && <b>{who}</b>}<p>{text}</p></div>}
+    <button className="cineskip" onClick={() => { blip(420); skipHpCinema(); }}>Skip ▸▸</button>
+  </>);
+}
+
 /** secret magic-school world: places to jump between + autumn/winter */
-const HP_AREAS: [Game['hpArea'], string, string][] = [['grounds', '🏰', 'Grounds'], ['hall', '🕯️', 'Great Hall'], ['platform', '🚂', 'Platform'], ['pitch', '🧹', 'Quidditch'], ['common', '🔥', 'Common Room'], ['chamber', '🐍', 'Chamber']];
+const HP_AREAS: [Game['hpArea'], string, string][] = [['grounds', '🏰', 'Grounds'], ['hall', '🕯️', 'Great Hall'], ['platform', '🚂', 'Platform'], ['pitch', '🧹', 'Quidditch'], ['common', '🔥', 'Common Room'], ['chamber', '🐍', 'Chamber'], ['sky', '🪄', 'Broom']];
 function HogBar() {
   const world = useGame(g => g.world), area = useGame(g => g.hpArea), winter = useGame(g => g.hpWinter), busy = useGame(g => g.busy);
   if (world !== 'hogwarts') return null;
@@ -677,7 +690,7 @@ function MusicBar() {
 }
 
 export function Hud() {
-  const { started, title, busy, gfSeated, fade, world, lamp, pose, scene, caption, sleepy, intro, disco, tint, rain, look } = useGame(g => g);
+  const { started, title, busy, gfSeated, fade, world, lamp, pose, scene, caption, sleepy, intro, disco, tint, rain, look, cine, hpArea } = useGame(g => g);
   useZzz(sleepy >= 1);
   // acts need them seated & free; lamp stays available anytime in bedroom
   const actsLocked = busy || !gfSeated || (pose !== 'sit' && pose !== 'bed' && !(world === 'hogwarts' && pose === 'stand')) || scene;
@@ -693,18 +706,19 @@ export function Hud() {
   return (<>
     <ExitGuard />
     <RingBox /><FlowerConfetti /><WishPicker /><CoinPrompt /><WishFlash />
-    {showUi && <HogBar />}
+    {showUi && !cine && <HogBar />}
+    <CineOverlay />
     {intro !== 'done' && <Intro />}
     <div className="fade" style={{ opacity: fade }} onClick={() => { if (fade > 0.5) set({ fade: 0 }); }} />
     {caption && <div className="caption" key={caption}><p>{caption}</p></div>}
     {title && <div className="title"><h1>{title}</h1></div>}
-    {showUi && <>
+    {showUi && !cine && <>
       <His /><Her />
       <div className="topbar">
         <ShowerToggle /><MusicBar />
         <WorldBar />
       </div>
-      <div className="rail" role="group" aria-label="Actions">
+      {!(world === 'hogwarts' && hpArea === 'sky') && <div className="rail" role="group" aria-label="Actions">
         {ACTS.filter(([a]) => a !== 'feed' || FEED_WORLDS.includes(world)).map(([a, l]) => <button key={a} aria-label={l} title={l} disabled={actsLocked} onClick={() => { blip(560); rail(a); }}><Icon a={a} /></button>)}
         {world === 'bedroom' && <button className={`lampbtn${lamp ? ' on' : ''}`} aria-label={lamp ? 'Turn the lamp off' : 'Turn the lamp on'} title={lamp ? 'Lamp off' : 'Lamp on'} disabled={lampLocked} onClick={() => { blip(lamp ? 380 : 620); toggleLamp(); }}><LampIcon /></button>}
         {world === 'bedroom' && <>
@@ -718,7 +732,7 @@ export function Hud() {
         <button className="funbtn" aria-label="Switch character look" title={look === 'real' ? 'Look: realistic (tap for anime)' : 'Look: anime (tap for realistic)'} onClick={() => { blip(480); set({ look: look === 'real' ? 'anime' : 'real' }); }}><LookIcon /></button>
         {world === 'pool' && <button className={`discobtn${disco ? ' on' : ''}`} aria-label={disco ? 'Turn the disco lights off' : 'Turn on disco lights'} title={disco ? 'Disco off' : 'Disco lights'} disabled={scene} onClick={() => { blip(disco ? 380 : 700); set({ disco: !disco }); }}><DiscoIcon /></button>}
         {world === 'garden' && <button className="flowerbtn" aria-label="Sprinkle flowers" title="Sprinkle flowers" disabled={scene} onClick={() => { blip(640); try { sfx('chime'); } catch { /* */ } set({ petals: Date.now() }); }}><FlowersIcon /></button>}
-      </div>
+      </div>}
     </>}
   </>);
 }

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { sfx, beatTime, type Sfx } from '../audio/audio';
 import { Outlines } from '@react-three/drei';
 import { get, set, useGame, subscribe } from '../state/store';
-import { tk, tkx, HEADW, BODY, FX } from './anchors';
+import { tk, tkx, HEADW, BODY, FX, CINE } from './anchors';
 import type { Act } from '../story/script';
 
 /** REAL = softer, realistic shading (standard materials, no ink outlines). Set from store.look at the top of every Person render. */
@@ -320,7 +320,7 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
   const top = palette.top, pants = palette.pants;
   const floral = useMemo(() => (beach && !long && !naked ? floralTex(seed) : null), [beach, long, naked, seed]);
   const d = i === 0 ? 1 : -1, b0 = useMemo(() => base(d), [d]), cur = useRef<P>({ ...b0 }), blinkAt = useRef(2 + i), corr = useRef(new THREE.Vector3()), lag = useRef({ y: 0, p: 0, r: 0 });
-  const W = useRef({ stage: i === 1 ? 0 : 2, turn: 0, ph: 0, s: i === 1 ? 1 : 0, yaw: 0, lie: 0, sink: 0, sp: 1, tr: 0, lastWorld: '', kn: 0 });   // stage: 0 walking in, 1 turning round, 2 seated
+  const W = useRef({ stage: i === 1 ? 0 : 2, turn: 0, ph: 0, s: i === 1 ? 1 : 0, yaw: 0, lie: 0, sink: 0, sp: 1, tr: 0, lastWorld: '', kn: 0, cineWas: false });   // stage: 0 walking in, 1 turning round, 2 seated
   const O = useRef<Record<string, THREE.Object3D>>({}), o = (k: string) => (n: THREE.Object3D | null) => { if (n) O.current[k] = n; };
   const hip = [useRef<THREE.Group>(null!), useRef<THREE.Group>(null!)], knee = [useRef<THREE.Group>(null!), useRef<THREE.Group>(null!)];
   const trim = useMemo(() => tl(top, 0.78), [top]), shine = useMemo(() => lt(hc, 0.5), [hc]), eyeC = REAL.on ? (long ? '#5b3a29' : '#4b3a2c') : (long ? '#7a4a6a' : '#4a6a8a'), lipC = long ? '#e8808a' : '#d98a84';
@@ -335,7 +335,7 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
     if (!PT[i] && O.current.lipPt && O.current.jaw && O.current.nose && O.current.sh && O.current.bk1 && O.current.torso) PT[i] = { nose: O.current.nose, jaw: O.current.jaw, sh: O.current.sh, bk: [O.current.bk0, O.current.bk1], lip: O.current.lipPt, torso: O.current.torso };
     if (!PT[0] || !PT[1]) return;
     const T = clock.elapsedTime, c = ctl.current, t = c.act ? (c.t0 < 0 ? 0 : T - c.t0) : -1, L = THREE.MathUtils.lerp, D = THREE.MathUtils.damp, w = W.current, rp = O.current.root.position, N = O.current;
-    const g = get(), bedP = g.pose === 'bed';   // lying in bed: on their sides under the blanket, facing us, heads on the pillows
+    const g = get(), bedP = g.pose === 'bed'; const cin = CINE.on ? CINE.p[i] : null;   // lying in bed: on their sides under the blanket, facing us, heads on the pillows
     let tgt: P = bedP ? { ...b0, yaw: 0, hy: 0, hp: 0.08, hr: -0.75, x: 0, nS: -0.1, nE: -0.45, fS: -0.1, fE: -0.45, sm: 0.55, bl: 0.5 } : c.act && t >= 0 && t < ACTS[c.act].dur ? sample(ACTS[c.act].rows, t, i, b0) : b0;
     const standP = g.pose === 'stand', wadeP = g.pose === 'wade', swimP = g.pose === 'swim', restP = g.pose === 'rest', onBeach = g.world === 'beach', onPool = g.world === 'pool', onLounger = onBeach || onPool, liveAct = !!c.act && t >= 0 && t < ACTS[c.act].dur;
     const onFountain = g.world === 'fountain', onHog = g.world === 'hogwarts', onProp = g.world === 'proposal' || onFountain, kneelHim = g.world === 'proposal' && g.pose === 'kneel' && i === 0;   // secret worlds: proposal stage / wish fountain
@@ -371,6 +371,11 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
       const bt = bTime(T) * Math.PI * 2 + i * 0.9, s1 = Math.sin(bt), s2 = Math.sin(bt + Math.PI);
       tgt = { ...tgt, roll: 0.12 * s1, lean: 0.05 * Math.abs(s1), yaw: tgt.yaw + 0.25 * Math.sin(T * 2 + i), hp: 0.1 + 0.1 * Math.abs(s1), hr: 0.15 * s2, hy: tgt.hy + 0.2 * Math.sin(T * 2),
         nS: -1.6 + 0.9 * s1, nZ: -d * 0.35, nE: -0.9 + 0.5 * s1, fS: -1.6 + 0.9 * s2, fZ: d * 0.35, fE: -0.9 + 0.5 * s2, nik: 0, fik: 0, sm: 1, mo: 0.35, eye: 0.8, bl: 0.45 };
+    }
+    if (cin) {   // the opening film: stand / walk / sit / fly exactly as the director says
+      const fly: P = cin.fly ? { lean: 0.16, hp: -0.12, nS: -1.3, nE: -0.3, fS: -1.3, fE: -0.3, nZ: 0.1, fZ: -0.1, sm: 1, mo: 0.15, eye: 1 } : {};
+      const talk: P = cin.talk ? { mo: 0.2 + 0.2 * Math.abs(Math.sin(T * 13)), sm: 0.6 } : {};
+      tgt = { ...b0, yaw: 0, hy: 0, sm: 0.78, bl: 0.3, ...fly, ...talk, ...(cin.pose ?? {}) }; w.stage = 2;
     }
     if (g.sleepy > 0) tgt = { ...tgt, eye: Math.max(0.02, tgt.eye * (1 - 1.2 * g.sleepy)), sm: g.sleepy > 0.7 ? Math.min(tgt.sm, 0.5) : tgt.sm, mo: 0 };   // drowsy / asleep eyes
     const p = cur.current; for (const k in b0) p[k] = D(p[k], tgt[k], k === 'nS' || k === 'hy' || k === 'nik' ? 14 : 9, dt);
@@ -435,6 +440,8 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
           swim:  [[1.20, -4.55], [1.80, -4.55]],  // right side, waist-deep
         };
     let gs = SPOT[g.pose]?.[i] ?? (onShower ? [x * 0.45, 1.15] : [x, -0.55]);
+    if (!cin && w.cineWas) { rp.set(gs[0], 0, gs[1]); w.s = 1; }   // the film just ended: they are already standing in their spots
+    w.cineWas = !!cin;
     // during hug/kiss in water: pull them almost together so arms actually wrap
     if (liveAct && (c.act === 'hug' || c.act === 'kiss') &&
     (onProp || onHog || (onBeach && (g.pose === 'wade' || g.pose === 'swim')) ||
@@ -532,7 +539,7 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
     const sinkT = onPool ? poolSink : beachSink;
     // slow damp so waterline climbs / drops gradually as they walk in or out
     w.sink = D(w.sink, sinkT, onPool ? 1.6 : 2.4, dt); BODY[i].x = rp.x; BODY[i].z = rp.z; BODY[i].sink = w.sink;
-    const walking = walkA || walkB, standing = (i === 1 && w.stage < 2) || walkB || standP || wadeP || swimP || (g.pose === 'kneel' && i === 1);
+    const walking = cin ? cin.walk : (walkA || walkB), standing = cin ? (!cin.sit && !cin.fly) : ((i === 1 && w.stage < 2) || walkB || standP || wadeP || swimP || (g.pose === 'kneel' && i === 1));
     // pool sit keeps them "seated" (ss→0) so legs can dangle; other sitting uses same
     w.s = D(w.s, standing ? 1 : 0, w.stage === 2 ? 3.5 : 20, dt);
     // pool sit on back edge: face +Z (toward camera / pool interior) so legs hang over the water — that's
@@ -554,6 +561,8 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
     N.root.rotation.set(0, w.yaw, le * Math.PI / 2);   // lying on the side: head to the left (headboard), face to the camera
     // no puppet bobbing in pool or ocean — stay calm and close
     if (w.lie > 0.002) rp.set(L(x, BED_X[i], le), BED_Y[i] * le, L(-0.95, BED_Z[i], le)); else rp.y = -w.sink;
+    if (cin) { N.root.visible = cin.vis; N.root.rotation.order = 'YXZ'; N.root.rotation.set(cin.pitch, cin.yaw, cin.roll); rp.set(cin.x, cin.y, cin.z); }
+    else { if (N.root.rotation.order !== 'XYZ') N.root.rotation.order = 'XYZ'; if (!N.root.visible) N.root.visible = true; }
     // pool floor-sit: low on the deck floor (not chair-height on a rim), legs over the edge into the water
     const poolSit = onPool && g.pose === 'sit' && !standing;
     // butt mesh sits at pelvis.y + ~0.74, so negative pelvis.y puts them on the floor

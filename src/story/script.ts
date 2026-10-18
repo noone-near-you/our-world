@@ -1551,6 +1551,10 @@ nodes['hp_enter'] = { steps: [
   "And look who followed us — a snowy owl, just for you.",
   "Robes, scarves, wands… the whole thing. We’re going to explore everywhere.",
   "Use the little bar at the bottom to jump between places. I’ll follow you anywhere." ], then: 'hp_idle' };
+nodes['hp_after'] = { steps: [
+  "That… was the best day of my life. I mean it.",
+  "Use the little bar at the bottom to go anywhere — and look, the last icon is a broom. I’ll follow you into the sky." ], then: 'hp_idle' };
+nodes['hp_sky'] = { steps: [ "Hold on to the broom. The whole night sky is ours.", "If you get dizzy, just look at me instead of the ground." ], then: 'hp_idle' };
 nodes['hp_idle'] = { steps: [], options: [] };
 nodes['hp_grounds'] = { steps: [ "The lake, the castle on its cliff… every time, it takes my breath away.", "Hold on to your scarf. The wind out here has opinions." ], then: 'hp_idle' };
 nodes['hp_hall'] = { steps: [ "Look up — that ceiling is the actual sky. And all those floating candles…", "I could eat here every night just to keep looking up." ], then: 'hp_idle' };

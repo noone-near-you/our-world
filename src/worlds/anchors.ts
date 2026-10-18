@@ -11,3 +11,25 @@ export const FX: { q: [number, number, number, number][] } = { q: [] };   // spl
 export const dsc = { v: 0 };   // 0 = normal room light, 1 = disco mode (dimmed room); written by Scene every frame
 export const mood = { c: new THREE.Color('#ffbf70'), w: 0 };   // bedroom mood light: current colour + how strongly it is applied (0..1)
 export const wet = { v: 0 };   // 0 = dry, 1 = rainy weather (dims light, greys the sky); written by Scene every frame
+
+/** The opening film of the magic-school world. The film director (HogwartsCinema) writes everything here every frame;
+ *  the camera, the two characters and the NPCs just obey it while CINE.on is true. */
+export type CinePose = { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; walk: boolean; sit: boolean; fly: boolean; talk: boolean; vis: boolean; pose?: Record<string, number> };
+const cp = (): CinePose => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, walk: false, sit: false, fly: false, talk: false, vis: true });
+export type NpcPose = { x: number; y: number; z: number; yaw: number; walk: boolean; vis: boolean; act: string; sit: boolean; sc: number };
+export type CineLook = { bg: THREE.Color; hemi: THREE.Color; light: number; near: number; far: number };
+export const CINE = {
+  on: false,
+  p: [cp(), cp()] as [CinePose, CinePose],
+  cam: { pos: new THREE.Vector3(0, 2, 8), look: new THREE.Vector3(0, 1.5, 0), fov: 46 },
+  look: null as CineLook | null,
+  npc: {} as Record<string, NpcPose>,
+  speaker: '',     // npc id (or 'him' / 'her') who is talking right now
+  speed: 0,        // train speed (the carriage window scenery scrolls with it)
+  fx: { flash: 0, portal: 0, spark: -1, wand: 0, wx: 0, wy: 0, wz: 0 },
+  t0: 0,           // performance.now() when the current chapter started
+  trainX: 0,       // where the Hogwarts Express is (journey scene)   // flash: white screen flash 0..1; portal: shimmer on the brick wall; spark/wand: wand-shop effects
+};
+
+/** x of the middle of the great viaduct on the railway of the opening film (the station is at x = 0) */
+export const BM = 1180;

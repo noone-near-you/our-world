@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'rea
 import * as THREE from 'three';
 import { sfx, startHeavyBreath, stopHeavyBreath, type Sfx } from '../audio/audio';
 import { get, set, useGame, subscribe } from '../state/store';
-import { registerActRunner, startHogwarts } from '../story/engine';
+import { registerActRunner, startHogwarts, startFountain, startProposal } from '../story/engine';
 import type { Act } from '../story/script';
 import { anch, tk, tkx, dsc, mood, wet, HEADW, BODY } from './anchors';
 import { DiscoLights, PetalRain, BubbleBurst, BeachBall, Birds, Scorpions, Fireflies, Rain } from './Effects';
@@ -86,16 +86,116 @@ function Blanket() {   // slides over the two of them once they are lying down (
 
 /* ---------- the worlds. Each set only draws the place; the seat for the two of them is always at the same spot ---------- */
 const Bench = ({ c = '#8a6a4a' }: { c?: string }) => (<group position={[-0.15, 0, -0.95]}><Box p={[0, 0.62, 0]} s={[2.6, 0.14, 0.8]} c={c} />{[-1.1, 1.1].map(sx => <Box key={sx} p={[sx, 0.28, 0]} s={[0.14, 0.56, 0.7]} c={c} />)}</group>);
-/** SECRET: a small white feather on the windowsill. Two quick taps on it open the magic-school world. Nothing hints at it. */
+/** SECRET: a clearly visible white feather on the bedside table. Two quick taps on it open the Harry Potter world. */
 function SecretFeather() {
   const last = useRef(0);
+  const g = useRef<THREE.Group>(null!);
+  useFrame(({ clock }) => {
+  if (g.current) {
+    g.current.position.y =
+      1.15 + Math.sin(clock.elapsedTime * 1.6) * 0.012;
+  }
+}); // gentle float
   return (
-    <group position={[3.38, 1.742, -2.93]} rotation={[0, 0.6, 0.04]}>
-      <mesh scale={[0.1, 0.004, 0.02]}><sphereGeometry args={[1, 8, 6]} /><meshStandardMaterial color="#f2efe8" roughness={1} /></mesh>
-      <mesh position={[-0.02, 0.003, 0]} scale={[0.1, 0.002, 0.003]}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#d8d2c4" roughness={1} /></mesh>
+    <group
+  ref={g}
+  position={[2.08, 1.10, -1.78]}
+  rotation={[0.08, 0.7, 0.05]}
+>
+      {/* vane */}
+      <mesh scale={[0.3, 0.012, 0.06]}><sphereGeometry args={[1, 16, 10]} /><meshStandardMaterial color="#ffffff" roughness={0.9} emissive="#fff6dc" emissiveIntensity={0.35} /></mesh>
+      {/* quill */}
+      <mesh position={[-0.04, 0.012, 0]} scale={[0.34, 0.006, 0.008]}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#e6dfcf" roughness={1} /></mesh>
+      {/* soft glow so it is easy to spot */}
+      <mesh><sphereGeometry args={[0.17, 12, 10]} /><meshBasicMaterial color="#fff2c8" transparent opacity={0.16} depthWrite={false} /></mesh>
+      {/* tap target */}
       <mesh onClick={e => { e.stopPropagation(); const now = Date.now(); if (now - last.current < 1600) { last.current = 0; startHogwarts(); } else last.current = now; }}>
-        <sphereGeometry args={[0.26, 8, 6]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        <sphereGeometry args={[0.32, 10, 8]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
+    </group>);
+}
+/** can a secret world be opened right now? (not during the intro, a scene, or another transition) */
+const secretReady = () => { const g = get(); return g.intro === 'done' && g.started && !g.busy && !g.scene; };
+/** SECRET: a single red rose in a little glass vase beside the table lamp. Tapping it opens the proposal world. */
+function SecretRose() {
+  return (
+    <group position={[1.12, 0.59, -2.27]}>
+      <mesh position={[0, 0.07, 0]}><cylinderGeometry args={[0.035, 0.045, 0.14, 14]} /><meshStandardMaterial color="#cfe8f0" transparent opacity={0.55} roughness={0.1} /></mesh>
+      <mesh position={[0, 0.2, 0]}><cylinderGeometry args={[0.008, 0.008, 0.26, 6]} />{mat('#3a7a3a')}</mesh>
+      <mesh position={[0.025, 0.17, 0]} rotation={[0, 0, -0.7]} scale={[0.04, 0.012, 0.02]}><sphereGeometry args={[1, 8, 6]} />{mat('#3f8a3f')}</mesh>
+      <mesh position={[0, 0.35, 0]} scale={[0.05, 0.05, 0.05]}><sphereGeometry args={[1, 12, 10]} /><meshStandardMaterial color="#c4132b" roughness={0.6} /></mesh>
+      <mesh position={[0, 0.375, 0]} scale={[0.04, 0.035, 0.04]}><sphereGeometry args={[1, 10, 8]} /><meshStandardMaterial color="#e02a44" roughness={0.6} /></mesh>
+      <mesh onClick={e => { e.stopPropagation(); if (get().world === 'bedroom' && secretReady()) startProposal(); }}>
+        <sphereGeometry args={[0.3, 10, 8]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
+    </group>);
+}
+/** SECRET: a little bird that flies into the garden, rests on the ground for a while, flies off, and comes back somewhere else.
+ *  Tapping it opens the wish-fountain world. */
+const BIRD_SPOTS: [number, number][] = [[-1.7, 2.0], [3.0, 1.8], [0.9, 2.8], [-0.4, 3.4], [2.2, 0.2], [-2.4, 0.6], [4.0, 2.9], [1.5, 1.4]];
+function SecretBird() {
+  const root = useRef<THREE.Group>(null!), wl = useRef<THREE.Group>(null!), wr = useRef<THREE.Group>(null!), head = useRef<THREE.Group>(null!);
+  const S = useRef({ ph: 'wait' as 'wait' | 'in' | 'sit' | 'out', t0: -1, dur: 3, spot: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), yaw: 0, last: -1, side: 1 });
+  const hop = (x: number) => Math.max(0, Math.sin(x)) ;
+  useFrame(({ clock }) => {
+    const T = clock.elapsedTime, s = S.current, g = root.current; if (!g) return;
+    if (s.t0 < 0) { s.t0 = T; s.dur = 3 + Math.random() * 3; }   // first visit a few seconds after arriving
+    const u = Math.min(1, (T - s.t0) / s.dur);
+    const SC = 1.7, GY = 0.1 * SC;
+    if (s.ph === 'wait') {
+      g.visible = false;
+      if (u >= 1) {
+        let k = Math.floor(Math.random() * BIRD_SPOTS.length); if (k === s.last) k = (k + 1) % BIRD_SPOTS.length;
+        s.spot = k; s.last = k; s.side = Math.random() < 0.5 ? -1 : 1;
+        s.to.set(BIRD_SPOTS[k][0], GY, BIRD_SPOTS[k][1]);
+        s.from.set(s.to.x + s.side * 9, 4.2, s.to.z - 5);
+        s.ph = 'in'; s.t0 = T; s.dur = 3.2;
+      }
+    } else if (s.ph === 'in') {
+      g.visible = true;
+      const e = 1 - Math.pow(1 - u, 2.2);
+      g.position.lerpVectors(s.from, s.to, e); g.position.y += Math.sin(u * Math.PI * 2) * 0.15 * (1 - u);
+      const d = s.to.clone().sub(s.from); g.rotation.set(0, -Math.atan2(d.z, d.x), (1 - u) * -0.15 * s.side);
+      g.scale.setScalar(SC);
+      const f = Math.sin(T * 24) * (u < 0.85 ? 0.8 : 0.8 * (1 - (u - 0.85) / 0.15) + 0.15);
+      wl.current.rotation.x = -f; wr.current.rotation.x = f;
+      if (u >= 1) { s.ph = 'sit'; s.t0 = T; s.dur = 7 + Math.random() * 6; s.yaw = (Math.random() - 0.5) * 2.4; }
+    } else if (s.ph === 'sit') {
+      g.visible = true;
+      g.position.copy(s.to);
+      const hp = hop(T * 3.1 + s.spot) * (Math.sin(T * 0.45 + s.spot) > 0.7 ? 1 : 0);   // an occasional little hop
+      g.position.y += hp * 0.05;
+      g.rotation.set(0, -(Math.PI * 0.5) + s.yaw + Math.sin(T * 0.7) * 0.12, 0);
+      g.scale.setScalar(SC);
+      wl.current.rotation.x = 0.05; wr.current.rotation.x = -0.05;   // folded
+      head.current.rotation.z = Math.sin(T * 5) * 0.18 * (Math.sin(T * 0.9) > 0.3 ? 1 : 0);   // pecking
+      if (u >= 1) { s.ph = 'out'; s.t0 = T; s.dur = 2.6; s.from.copy(s.to); s.to.set(s.to.x + (Math.random() < 0.5 ? -1 : 1) * 9, 4.6, s.to.z - 5); }
+    } else {
+      g.visible = true;
+      const e = u * u;
+      g.position.lerpVectors(s.from, s.to, e); g.position.y += Math.sin(Math.min(1, u * 3) * Math.PI * 0.5) * 0.35;
+      const d = s.to.clone().sub(s.from); g.rotation.set(0, -Math.atan2(d.z, d.x), 0.1);
+      g.scale.setScalar(SC); head.current.rotation.z = 0;
+      const f = Math.sin(T * 24) * 0.8; wl.current.rotation.x = -f; wr.current.rotation.x = f;
+      if (u >= 1) { s.ph = 'wait'; s.t0 = T; s.dur = 5 + Math.random() * 7; g.visible = false; }
+    }
+  });
+  const body = '#4a86d8', wing = '#2e62b0', m = (c: string) => <meshStandardMaterial color={c} flatShading roughness={0.8} />;
+  return (
+    <group ref={root} visible={false}>
+      <mesh scale={[0.18, 0.085, 0.1]}><sphereGeometry args={[1, 10, 8]} />{m(body)}</mesh>
+      <mesh position={[-0.02, -0.03, 0]} scale={[0.14, 0.05, 0.08]}><sphereGeometry args={[1, 8, 6]} />{m('#f2ead8')}</mesh>
+      <group ref={head}>
+        <mesh position={[0.17, 0.05, 0]} scale={[0.07, 0.065, 0.065]}><sphereGeometry args={[1, 10, 8]} />{m(body)}</mesh>
+        <mesh position={[0.25, 0.045, 0]} rotation={[0, 0, -Math.PI / 2]} scale={[0.025, 0.06, 0.025]}><coneGeometry args={[1, 1, 6]} /><meshStandardMaterial color="#ffb13a" flatShading /></mesh>
+        <mesh position={[0.2, 0.075, 0.045]} scale={[0.012, 0.012, 0.012]}><sphereGeometry args={[1, 6, 6]} /><meshBasicMaterial color="#111" /></mesh>
+        <mesh position={[0.2, 0.075, -0.045]} scale={[0.012, 0.012, 0.012]}><sphereGeometry args={[1, 6, 6]} /><meshBasicMaterial color="#111" /></mesh>
+      </group>
+      <mesh position={[-0.2, 0.01, 0]} scale={[0.1, 0.012, 0.06]}><sphereGeometry args={[1, 8, 6]} />{m(wing)}</mesh>
+      <group ref={wl} position={[0, 0.04, 0.07]}><mesh position={[-0.02, 0, 0.16]} scale={[0.11, 0.012, 0.2]}><sphereGeometry args={[1, 10, 6]} />{m(wing)}</mesh></group>
+      <group ref={wr} position={[0, 0.04, -0.07]}><mesh position={[-0.02, 0, -0.16]} scale={[0.11, 0.012, 0.2]}><sphereGeometry args={[1, 10, 6]} />{m(wing)}</mesh></group>
+      {[0.04, -0.04].map(z => <mesh key={z} position={[0.02, -0.1, z]}><cylinderGeometry args={[0.006, 0.006, 0.05, 4]} /><meshStandardMaterial color="#e89a3a" /></mesh>)}
+      <mesh onClick={e => { e.stopPropagation(); if (S.current.ph !== 'wait' && get().world === 'garden' && secretReady()) startFountain(); }}>
+        <sphereGeometry args={[0.45, 10, 8]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
     </group>);
 }
 function BedroomSet() { return (<>
@@ -118,7 +218,7 @@ function BedroomSet() { return (<>
     <Clock />
     {/* window + curtains */}
     <Window />
-    <SecretFeather />
+    <SecretFeather /><SecretRose />
     <Box p={[2.9, 3.42, -2.95]} s={[1.7, 0.08, 0.1]} c={W} /><Box p={[2.9, 1.68, -2.93]} s={[1.6, 0.1, 0.16]} c={W} /><Box p={[2.9, 2.55, -2.95]} s={[0.05, 1.7, 0.04]} c={W} />
     <Box p={[2.0, 2.5, -2.85]} s={[0.4, 1.95, 0.14]} c="#d6c7a4" /><Box p={[3.8, 2.5, -2.85]} s={[0.4, 1.95, 0.14]} c="#d6c7a4" />
     {/* shelf, bookcase, desk, chair, dresser */}
@@ -735,7 +835,7 @@ function Scene({ ctl }: { ctl: Ctl }) {
     <group key={`world-${world}`}>
       {world === 'bedroom' && <BedroomSet />}
       {world === 'kitchen' && <><KitchenSet /><BubbleBurst /></>}
-      {world === 'garden' && <><GardenSet /><PetalRain /><Birds kind="garden" /><Fireflies area="garden" /><Rain /></>}
+      {world === 'garden' && <><GardenSet /><PetalRain /><Birds kind="garden" /><SecretBird /><Fireflies area="garden" /><Rain /></>}
       {world === 'beach' && <><BeachSet /><Birds kind="gull" /><Scorpions /><BeachBall /><Fireflies area="beach" /><Rain /></>}
       {world === 'pool' && <><PoolSet /><DiscoLights /></>}
       {world === 'proposal' && <ProposalSet />}

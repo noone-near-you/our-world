@@ -409,14 +409,14 @@ export async function startFountain() {
   play('fountain_1');
 }
 
-// ---- the secret magic-school world: opened by a tiny white feather on the bedroom windowsill (see Bedroom.tsx) ----
+// ---- the secret magic-school world: opened by a white feather on the bedroom bedside table (see Bedroom.tsx) ----
 export async function startHogwarts() {
   const g = get(); if (g.world !== 'bedroom' || g.busy || g.intro !== 'done' || !g.started || g.scene) return;
   token++; release?.(); sideOn = false; sideRel = null;
   set({ options: [], line: '', busy: true, fade: 1 });
   await sleep(900);
   stopMusic(); stopAllAmbient(); setSfxMuted(false);
-  set({ caption: 'Something small and white just drifted in through the window…' });
+  set({ caption: 'Let’s visit the world of Harry Potter' });
   await sleep(4400);
   set({ caption: '' });
   await sleep(600);

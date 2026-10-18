@@ -1542,6 +1542,22 @@ nodes['fountain_1'] = { steps: [
   "I hope every wish came true tonight.",
   "Though honestly… you’re the biggest wish I ever made." ],
   options: [ { label: '“Take me home.”', world: 'bedroom' } ] };
+
+// ====================== SECRET: the magic-school world (started from engine.startHogwarts) ======================
+nodes['hp_enter'] = { steps: [
+  { pose: 'stand' }, { wait: 600 },
+  "Okay… that is definitely not our bedroom anymore.",
+  "Look at that castle. Look at it! I’m not dreaming, right?",
+  "And look who followed us — a snowy owl, just for you.",
+  "Robes, scarves, wands… the whole thing. We’re going to explore everywhere.",
+  "Use the little bar at the bottom to jump between places. I’ll follow you anywhere." ], then: 'hp_idle' };
+nodes['hp_idle'] = { steps: [], options: [] };
+nodes['hp_grounds'] = { steps: [ "The lake, the castle on its cliff… every time, it takes my breath away.", "Hold on to your scarf. The wind out here has opinions." ], then: 'hp_idle' };
+nodes['hp_hall'] = { steps: [ "Look up — that ceiling is the actual sky. And all those floating candles…", "I could eat here every night just to keep looking up." ], then: 'hp_idle' };
+nodes['hp_platform'] = { steps: [ "Platform nine and three-quarters… we did run straight at the wall, didn’t we?", "Steam, trunks, owls — can you hear the whistle?" ], then: 'hp_idle' };
+nodes['hp_pitch'] = { steps: [ "Look at them fly! Somebody up there is chasing a tiny golden ball.", "I’d be a terrible player. But I’d catch you if you fell." ], then: 'hp_idle' };
+nodes['hp_common'] = { steps: [ "The fire’s already lit. This is the comfiest corner of the whole castle.", "Stay a while. Even the armchairs missed us." ], then: 'hp_idle' };
+nodes['hp_chamber'] = { steps: [ "Okay… this place is dripping with creepy. Stay close to me.", "Don’t worry — whatever’s in here, I’ll go first. Probably." ], then: 'hp_idle' };
 export const exchanges: Record<Act, { pool: string[]; many: string }> = {
   feed: { pool: ['rf1', 'rf2'], many: 'rf_many' }, hold: { pool: ['rhd1', 'rhd2'], many: 'rhd_many' },
   kiss: { pool: ['rk1', 'rk2', 'rk3'], many: 'rk_many' }, hug: { pool: ['rh1', 'rh2', 'rh3'], many: 'rh_many' },

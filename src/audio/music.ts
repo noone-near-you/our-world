@@ -16,6 +16,14 @@ import { mediaUrl } from './media';
 export type Song = { name: string; file: string };
 
 export const WORLD_SONGS: Record<string, Song[]> = {
+  // Secret magic-school world — add your own tracks: put the mp3 files in public/music/hogwarts/ and fill in `name` + `file`
+  // (slot 1 starts automatically when she enters; empty `file` = slot hidden).
+  hogwarts: [
+    { name: 'Track 1', file: '' },
+    { name: 'Track 2', file: '' },
+    { name: 'Track 3', file: '' },
+    { name: 'Track 4', file: '' },
+  ],
   bedroom: [
     { name: 'Adore You', file: '/music/bedroom/Adore You.mp3' },
     { name: 'Best Part', file: '/music/bedroom/Best Part.mp3' },

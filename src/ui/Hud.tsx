@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { get, set, useGame, inFullscreen } from '../state/store';
-import { play, pick, rail, tap, toggleLamp, goWorld, syncRealTime, ringTap, startProposal, startFountain, chooseWish, coinTapped } from '../story/engine';
+import { get, set, useGame, inFullscreen, type Game } from '../state/store';
+import { play, pick, rail, tap, toggleLamp, goWorld, syncRealTime, ringTap, startProposal, startFountain, startHogwarts, chooseWish, coinTapped, goHpArea, toggleSeason } from '../story/engine';
 import type { Act } from '../story/script';
 import { unlockAudio, blip, sfx } from '../audio/audio';
 import { setMusicMuted, chooseSong, isMusicMuted, playSoftMusic, getSongsFor, getSongName, stopMusic } from '../audio/music';
@@ -254,8 +254,21 @@ function WishFlash() {
   return f ? <div key={f} className="wishflash" /> : null;
 }
 
+/** secret magic-school world: places to jump between + autumn/winter */
+const HP_AREAS: [Game['hpArea'], string, string][] = [['grounds', '🏰', 'Grounds'], ['hall', '🕯️', 'Great Hall'], ['platform', '🚂', 'Platform'], ['pitch', '🧹', 'Quidditch'], ['common', '🔥', 'Common Room'], ['chamber', '🐍', 'Chamber']];
+function HogBar() {
+  const world = useGame(g => g.world), area = useGame(g => g.hpArea), winter = useGame(g => g.hpWinter), busy = useGame(g => g.busy);
+  if (world !== 'hogwarts') return null;
+  return (
+    <div className="hpbar" role="group" aria-label="Places">
+      {HP_AREAS.map(([k, e, l]) => <button key={k} className={`hpbtn${area === k ? ' on' : ''}`} disabled={busy} onClick={() => { blip(560); goHpArea(k); }}><span>{e}</span><em>{l}</em></button>)}
+      <button className={`hpbtn${winter ? ' on' : ''}`} onClick={() => { blip(620); toggleSeason(); }}><span>{winter ? '❄️' : '🍂'}</span><em>{winter ? 'Winter' : 'Autumn'}</em></button>
+    </div>
+  );
+}
+
 const ACTS: [Act, string][] = [['hug', 'Hug'], ['kiss', 'Kiss'], ['tease', 'Tease'], ['slap', 'Slap'], ['hold', 'Hold hands'], ['feed', 'Feed']];
-const FEED_WORLDS = ['kitchen', 'garden', 'beach'];
+const FEED_WORLDS = ['kitchen', 'garden', 'beach', 'hogwarts'];
 const ICONS: Record<Act, string> = {
   feed: 'M7 3v6a2.5 2.5 0 0 0 5 0V3 M9.5 3v18 M17 3c-2 2-3 5-3 8h3v10',
   hold: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z',
@@ -540,7 +553,7 @@ function WorldBar() {
       <button className="world-toggle" aria-label="Change world" title="Change world"
         onClick={() => { blip(400); setOpen(o => !o); }}>
         <span className="world-dot" style={{ background: WORLDS.find(w => w.id === world)?.color ?? '#c4a07a' }} />
-        <span className="world-name">{WORLDS.find(w => w.id === world)?.label ?? world}</span>
+        <span className="world-name">{WORLDS.find(w => w.id === world)?.label ?? (world === 'hogwarts' ? 'Hogwarts' : world)}</span>
         <span className="world-chev">{open ? '▴' : '▾'}</span>
       </button>
       {open && (
@@ -667,7 +680,7 @@ export function Hud() {
   const { started, title, busy, gfSeated, fade, world, lamp, pose, scene, caption, sleepy, intro, disco, tint, rain, look } = useGame(g => g);
   useZzz(sleepy >= 1);
   // acts need them seated & free; lamp stays available anytime in bedroom
-  const actsLocked = busy || !gfSeated || (pose !== 'sit' && pose !== 'bed') || scene;
+  const actsLocked = busy || !gfSeated || (pose !== 'sit' && pose !== 'bed' && !(world === 'hogwarts' && pose === 'stand')) || scene;
   const lampLocked = scene; // only during blackout / transition
   const showUi = started && intro === 'done' && !title;
   const secret = world === 'proposal' || world === 'fountain';
@@ -675,10 +688,12 @@ export function Hud() {
   // preview link for testing only (not shown anywhere): open the game with ?proposal added to the address
   useEffect(() => { if (showUi && /[?&]proposal\b/.test(window.location.search)) startProposal(); }, [showUi]);
   useEffect(() => { if (showUi && /[?&]fountain\b/.test(window.location.search)) startFountain(); }, [showUi]);
+  useEffect(() => { if (showUi && /[?&]hogwarts\b/.test(window.location.search)) startHogwarts(); }, [showUi]);
 
   return (<>
     <ExitGuard />
     <RingBox /><FlowerConfetti /><WishPicker /><CoinPrompt /><WishFlash />
+    {showUi && <HogBar />}
     {intro !== 'done' && <Intro />}
     <div className="fade" style={{ opacity: fade }} onClick={() => { if (fade > 0.5) set({ fade: 0 }); }} />
     {caption && <div className="caption" key={caption}><p>{caption}</p></div>}

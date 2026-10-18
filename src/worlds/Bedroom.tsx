@@ -4,13 +4,14 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'rea
 import * as THREE from 'three';
 import { sfx, startHeavyBreath, stopHeavyBreath, type Sfx } from '../audio/audio';
 import { get, set, useGame, subscribe } from '../state/store';
-import { registerActRunner } from '../story/engine';
+import { registerActRunner, startHogwarts } from '../story/engine';
 import type { Act } from '../story/script';
 import { anch, tk, tkx, dsc, mood, wet, HEADW, BODY } from './anchors';
 import { DiscoLights, PetalRain, BubbleBurst, BeachBall, Birds, Scorpions, Fireflies, Rain } from './Effects';
 import { BeachSet, PoolSet, SKY } from './BeachSet';
 import { ProposalSet } from './Proposal';
 import { FountainSet, fx } from './Fountain';
+import { HogwartsSet, hp, HP_CAM } from './Hogwarts';
 
 import { ACTS, Person, mat, Ell, Cap, type Ctl, type V3 } from './rig';
 
@@ -85,6 +86,18 @@ function Blanket() {   // slides over the two of them once they are lying down (
 
 /* ---------- the worlds. Each set only draws the place; the seat for the two of them is always at the same spot ---------- */
 const Bench = ({ c = '#8a6a4a' }: { c?: string }) => (<group position={[-0.15, 0, -0.95]}><Box p={[0, 0.62, 0]} s={[2.6, 0.14, 0.8]} c={c} />{[-1.1, 1.1].map(sx => <Box key={sx} p={[sx, 0.28, 0]} s={[0.14, 0.56, 0.7]} c={c} />)}</group>);
+/** SECRET: a small white feather on the windowsill. Two quick taps on it open the magic-school world. Nothing hints at it. */
+function SecretFeather() {
+  const last = useRef(0);
+  return (
+    <group position={[3.38, 1.742, -2.93]} rotation={[0, 0.6, 0.04]}>
+      <mesh scale={[0.1, 0.004, 0.02]}><sphereGeometry args={[1, 8, 6]} /><meshStandardMaterial color="#f2efe8" roughness={1} /></mesh>
+      <mesh position={[-0.02, 0.003, 0]} scale={[0.1, 0.002, 0.003]}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#d8d2c4" roughness={1} /></mesh>
+      <mesh onClick={e => { e.stopPropagation(); const now = Date.now(); if (now - last.current < 1600) { last.current = 0; startHogwarts(); } else last.current = now; }}>
+        <sphereGeometry args={[0.26, 8, 6]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+    </group>);
+}
 function BedroomSet() { return (<>
     {/* walls + floor */}
     <Box p={[0, 2, -3.05]} s={[9, 4, 0.1]} c="#dcc59c" /><Box p={[-4.5, 2, 0]} s={[0.1, 4, 6.2]} c="#cdb48a" />
@@ -105,6 +118,7 @@ function BedroomSet() { return (<>
     <Clock />
     {/* window + curtains */}
     <Window />
+    <SecretFeather />
     <Box p={[2.9, 3.42, -2.95]} s={[1.7, 0.08, 0.1]} c={W} /><Box p={[2.9, 1.68, -2.93]} s={[1.6, 0.1, 0.16]} c={W} /><Box p={[2.9, 2.55, -2.95]} s={[0.05, 1.7, 0.04]} c={W} />
     <Box p={[2.0, 2.5, -2.85]} s={[0.4, 1.95, 0.14]} c="#d6c7a4" /><Box p={[3.8, 2.5, -2.85]} s={[0.4, 1.95, 0.14]} c="#d6c7a4" />
     {/* shelf, bookcase, desk, chair, dresser */}
@@ -572,6 +586,7 @@ const CFG: Record<string, { bg: string; hemi: [string, string, number]; sun: [st
   kitchen: { bg: '#2b211a', hemi: ['#fff1d8', '#6a5a48', 1], sun: ['#ffe8c0', 1.2], lamp: 3, Set: KitchenSet },
   garden: { bg: '#bfe3f5', hemi: ['#fff6e0', '#6a8f4a', 1.15], sun: ['#fff0c8', 2.2], lamp: 0, Set: GardenSet },
   beach: { bg: '#6fc4f6', hemi: ['#f2f8ff', '#d9c28a', 1.25], sun: ['#fff4d8', 2.3], lamp: 0, Set: BeachSet },
+  hogwarts: { bg: '#3a2a5e', hemi: ['#c8b0e8', '#2a2438', 1.0], sun: ['#b8a8ff', 0], lamp: 0, Set: HogwartsSet },   // secret world (opened from the bedroom, never listed)
   fountain: { bg: '#0a1230', hemi: ['#9fb0e8', '#232844', 0.9], sun: ['#a8b8ff', 0], lamp: 0, Set: FountainSet },   // secret world (never listed)
   proposal: { bg: '#050a1c', hemi: ['#8fa0d8', '#232844', 0.9], sun: ['#a8b8ff', 0], lamp: 0, Set: ProposalSet },   // secret world (never listed in the world picker)
   pool: { bg: '#c8b8a0', hemi: ['#fff0e0', '#8a7a68', 1.05], sun: ['#ffe8c8', 0.6], lamp: 2.2, Set: PoolSet },
@@ -590,7 +605,7 @@ function Scene({ ctl }: { ctl: Ctl }) {
   const tod = g0.tod, world = g0.world, cfg = CFG[world] ?? CFG.bedroom;
   const lampOn = g0.lamp, pose = g0.pose;
   const amb = useRef<THREE.AmbientLight>(null!), moon = useRef<THREE.DirectionalLight>(null!), tbl = useRef<THREE.PointLight>(null!);
-  const rg = useRef({ bw: 0, sw: 0, hw: 0 }), fog = useRef(new THREE.Fog('#6fc4f6', 28, 80)), pfog = useRef(new THREE.Fog('#0a1230', 45, 150)), ffog = useRef(new THREE.Fog('#0a1230', 40, 150)), hemi = useRef<THREE.HemisphereLight>(null!), lamp = useRef<THREE.PointLight>(null!), sun = useRef<THREE.DirectionalLight>(null!), st = useRef({ x: 1.9, lx: 0.6 }), bg = useRef(new THREE.Color());
+  const rg = useRef({ bw: 0, sw: 0, hw: 0 }), fog = useRef(new THREE.Fog('#6fc4f6', 28, 80)), pfog = useRef(new THREE.Fog('#0a1230', 45, 150)), ffog = useRef(new THREE.Fog('#0a1230', 40, 150)), hfog = useRef(new THREE.Fog('#3a2a5e', 60, 260)), hemi = useRef<THREE.HemisphereLight>(null!), lamp = useRef<THREE.PointLight>(null!), sun = useRef<THREE.DirectionalLight>(null!), st = useRef({ x: 1.9, lx: 0.6 }), bg = useRef(new THREE.Color());
 
   // hard-snap lighting colors when world changes (args only apply on first mount)
   useEffect(() => {
@@ -635,6 +650,7 @@ function Scene({ ctl }: { ctl: Ctl }) {
     const liveAct = !!ctl.current.act && T - ctl.current.t0 < ACTS[ctl.current.act].dur;
     tkx.ba = D(tkx.ba, onOut && pz === 'rest' && !liveAct ? 1.05 : 0.55, 2.5, dt);
     if (onB) { bg.current.copy(SKY.day).lerp(SKY.dusk, tkx.d).lerp(NIGHT_BG, tk.v); scene.background = bg.current; fog.current.color.copy(bg.current); scene.fog = fog.current; sun.current.color.set('#fff4d8').lerp(new THREE.Color('#ff9a55'), tkx.d); sun.current.intensity *= 1 - 0.45 * tkx.d; hemi.current.intensity *= 1 - 0.25 * tkx.d; }
+    else if (worldNow === 'hogwarts') { scene.background = bg.current.copy(hp.bg); scene.fog = hfog.current; hfog.current.color.copy(hp.bg); hfog.current.near = hp.near; hfog.current.far = hp.far; }
     else if (worldNow === 'fountain') { scene.background = bg.current.copy(fx.bg); scene.fog = ffog.current; ffog.current.color.copy(fx.bg); ffog.current.near = fx.near; ffog.current.far = fx.far; }
     else if (worldNow === 'proposal') { scene.background = bg.current.set('#050a1c'); scene.fog = pfog.current; }
     else { scene.fog = null; scene.background = bg.current.set(cfgNow.bg).lerp(NIGHT_BG, tk.v); }
@@ -653,6 +669,7 @@ function Scene({ ctl }: { ctl: Ctl }) {
       bg.current.lerp(RAIN_BG, 0.65 * wet.v);
       if (worldNow === 'beach' && scene.fog) (scene.fog as THREE.Fog).color.copy(bg.current);
     }
+    if (worldNow === 'hogwarts') { hemi.current.color.copy(hp.hemi); hemi.current.intensity *= hp.light; }
     if (worldNow === 'fountain') { hemi.current.color.copy(fx.hemi); hemi.current.intensity *= fx.light; }   // wish fountain: the light follows the wish
     // pool disco mode: dim the room so the coloured lights stand out
     dsc.v = D(dsc.v, worldNow === 'pool' && g.disco ? 1 : 0, 4, dt);
@@ -673,6 +690,11 @@ function Scene({ ctl }: { ctl: Ctl }) {
     const beachCamX = onB ? L(L(st.current.x, -0.5, bb), 2.6, R2.sw) : L(L(st.current.x, -0.5, bb), 3.4, R2.sw);
     cam.position.set(beachCamX, L(L(onP ? 2.6 : 2.6, 5.0, bb) - 0.3 * R2.bw, 2.5, R2.sw), L(camZ, 3.8, R2.sw));
     cam.lookAt(beachLookX, L(L(1.2, 1.15, bb) + 0.5 * R2.bw, 1.05, R2.sw), beachLookZ);
+    if (worldNow === 'hogwarts') {   // secret magic-school world: every area has its own camera
+      const [cx, cy, cz, lx, ly, lz, fv] = HP_CAM[g.hpArea] || HP_CAM.grounds;
+      propFov = D(propFov, (asp >= 1.6 ? fv : Math.min(76, fv * 1.6 / asp)) * z, 3, dt);
+      cam.fov = propFov; cam.position.set(cx + Math.sin(T * 0.1) * 0.5, cy, cz); cam.lookAt(lx, ly, lz);
+    }
     if (worldNow === 'fountain') {   // secret wish fountain: the plaza in front, the wish scenery far behind
       propFov = D(propFov, (asp >= 1.6 ? 46 : Math.min(74, 46 * 1.6 / asp)) * z, 3, dt);
       cam.fov = propFov;
@@ -718,6 +740,7 @@ function Scene({ ctl }: { ctl: Ctl }) {
       {world === 'pool' && <><PoolSet /><DiscoLights /></>}
       {world === 'proposal' && <ProposalSet />}
       {world === 'fountain' && <FountainSet />}
+      {world === 'hogwarts' && <HogwartsSet />}
       {world === 'shower' && <ShowerSet />}
     </group>
     <PoolClothes />

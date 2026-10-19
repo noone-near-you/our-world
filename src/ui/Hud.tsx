@@ -279,6 +279,7 @@ function CineOverlay() {
 const HP_AREAS: [Game['hpArea'], string, string][] = [['grounds', '🏰', 'Grounds'], ['hall', '🕯️', 'Great Hall'], ['platform', '🚂', 'Platform'], ['pitch', '🧹', 'Quidditch'], ['common', '🔥', 'Common Room'], ['chamber', '🐍', 'Chamber'], ['sky', '🪄', 'Broom']];
 function HogBar() {
   const world = useGame(g => g.world), area = useGame(g => g.hpArea), winter = useGame(g => g.hpWinter), busy = useGame(g => g.busy);
+  useEffect(() => { document.body.classList.toggle('hp-bar', world === 'hogwarts'); return () => document.body.classList.remove('hp-bar'); }, [world]);
   if (world !== 'hogwarts') return null;
   return (
     <div className="hpbar" role="group" aria-label="Places">

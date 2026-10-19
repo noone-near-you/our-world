@@ -243,8 +243,12 @@ button:active:not(:disabled){background:rgba(224,168,107,.28)}button:disabled{op
 @keyframes wflash{0%{opacity:0}18%{opacity:1}100%{opacity:0}}
 
 /* ===== secret magic-school world: area bar ===== */
-.hpbar{position:fixed;left:50%;bottom:max(8px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:18;display:flex;gap:5px;padding:5px 6px;max-width:92vw;overflow-x:auto;scrollbar-width:none;
+.hpbar{position:fixed;right:max(10px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);z-index:18;display:flex;flex-direction:column;gap:5px;padding:6px 5px;
+  max-height:calc(100dvh - 150px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;scrollbar-width:none;
   background:rgba(20,14,40,.32);border:1px solid rgba(200,190,255,.2);border-radius:16px;backdrop-filter:blur(8px)}
+/* keep her speech bubble clear of the vertical bar */
+body.hp-bar .bub.her{right:calc(max(12px,env(safe-area-inset-right)) + 70px)}
+@media (max-height:520px){.hpbar{gap:3px;padding:4px}.hpbtn{min-width:48px;padding:3px 4px}.hpbtn span{font-size:15px}}
 .hpbar::-webkit-scrollbar{display:none}
 .hpbtn{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:54px;padding:4px 6px;border-radius:11px;border:1px solid rgba(200,190,255,.22);background:rgba(30,24,64,.34);color:rgba(255,255,255,.85);cursor:pointer;min-height:0}
 .hpbtn span{font-size:17px;line-height:1}.hpbtn em{font-style:normal;font-size:9px;opacity:.85;white-space:nowrap}

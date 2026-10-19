@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'rea
 import * as THREE from 'three';
 import { sfx, startHeavyBreath, stopHeavyBreath, type Sfx } from '../audio/audio';
 import { get, set, useGame, subscribe } from '../state/store';
-import { registerActRunner, startHogwarts, startFountain, startProposal, secretHint } from '../story/engine';
+import { registerActRunner, startHogwarts, startFountain, startProposal, secretHint, owlLanded } from '../story/engine';
 import type { Act } from '../story/script';
 import { radialTex } from './hpUtil';
 import { anch, tk, tkx, dsc, mood, wet, HEADW, BODY, CINE } from './anchors';
@@ -87,56 +87,142 @@ function Blanket() {   // slides over the two of them once they are lying down (
 
 /* ---------- the worlds. Each set only draws the place; the seat for the two of them is always at the same spot ---------- */
 const Bench = ({ c = '#8a6a4a' }: { c?: string }) => (<group position={[-0.15, 0, -0.95]}><Box p={[0, 0.62, 0]} s={[2.6, 0.14, 0.8]} c={c} />{[-1.1, 1.1].map(sx => <Box key={sx} p={[sx, 0.28, 0]} s={[0.14, 0.56, 0.7]} c={c} />)}</group>);
-/** SECRET: a white feather. Every so often it drifts in through the window, spins down and rests on the bedside table for a while
- *  (two quick taps on it open the Harry Potter world), then lifts off and floats back out. */
-const F_REST = new THREE.Vector3(1.5, 0.64, -2.2), F_WIN = new THREE.Vector3(2.9, 2.75, -3.5), F_CTL = new THREE.Vector3(2.3, 2.5, -2.3);
-function SecretFeather() {
-  const last = useRef(0), g = useRef<THREE.Group>(null!), S = useRef({ ph: 'wait' as 'wait' | 'in' | 'rest' | 'out', t0: -1, dur: 5 });
+/** SECRET: a small white owl. After a while it flutters up to the bedroom window from outside (growing from a speck in the night sky),
+ *  hovers there flapping with a little Hogwarts letter, lets it go — the letter tumbles in through the window and lands on the floor beside the couple —
+ *  and flies away again. The letter then lies there glowing; tapping it opens the Harry Potter world. */
+const LETTER_FLOOR = new THREE.Vector3(0.95, 0.045, 0.95);   // where the letter lands (on the rug, right in front of them) — tweak freely
+const OWL_HOVER = new THREE.Vector3(2.9, 2.45, -2.86);       // where the owl hovers (just outside the glass)
+const LETTER_START = new THREE.Vector3(OWL_HOVER.x, OWL_HOVER.y - 0.17, OWL_HOVER.z + 0.06);
+const OWL_FAR = new THREE.Vector3(3.55, 3.2, -2.86), OWL_AWAY = new THREE.Vector3(2.2, 3.3, -2.86);
+const letterTex = () => {
+  const c = document.createElement('canvas'); c.width = 300; c.height = 210; const x = c.getContext('2d')!;
+  x.fillStyle = '#f3e6c4'; x.fillRect(0, 0, 300, 210);
+  x.strokeStyle = '#b89a5c'; x.lineWidth = 4; x.strokeRect(8, 8, 284, 194);
+  x.strokeStyle = '#d9c28a'; x.lineWidth = 2; x.beginPath(); x.moveTo(8, 8); x.lineTo(150, 98); x.lineTo(292, 8); x.stroke();
+  x.fillStyle = '#5a1620'; x.textAlign = 'center'; x.font = 'bold 40px Georgia, "Times New Roman", serif'; x.fillText('HOGWARTS', 150, 150);
+  x.font = 'italic 17px Georgia, serif'; x.fillStyle = '#6b4a2a'; x.fillText('Miss, by the window, in her room', 150, 182);
+  x.beginPath(); x.arc(150, 98, 24, 0, 7); x.fillStyle = '#8c1c2c'; x.fill(); x.lineWidth = 3; x.strokeStyle = '#5e0f1b'; x.stroke();
+  x.fillStyle = '#f1d27a'; x.font = 'bold 26px Georgia, serif'; x.textBaseline = 'middle'; x.fillText('H', 150, 99);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+};
+function SecretOwl() {
+  const owl = useRef<THREE.Group>(null!), wl = useRef<THREE.Group>(null!), wr = useRef<THREE.Group>(null!), letter = useRef<THREE.Group>(null!), glow = useRef<THREE.Mesh>(null!);
+  const tex = useMemo(letterTex, []);
+  const S = useRef({ ph: 'wait' as 'wait' | 'in' | 'hover' | 'drop' | 'done', t0: -1, dur: 1, acc: 0, said: false, visits: 0 });
   const tmp = useMemo(() => new THREE.Vector3(), []);
-  const bez = (a: THREE.Vector3, c: THREE.Vector3, b: THREE.Vector3, e: number, o: THREE.Vector3) => o.set((1 - e) * (1 - e) * a.x + 2 * (1 - e) * e * c.x + e * e * b.x, (1 - e) * (1 - e) * a.y + 2 * (1 - e) * e * c.y + e * e * b.y, (1 - e) * (1 - e) * a.z + 2 * (1 - e) * e * c.z + e * e * b.z);
-  useFrame(({ clock }) => {
-    const T = clock.elapsedTime, s = S.current, f = g.current; if (!f) return;
-    if (s.t0 < 0) { s.t0 = T; s.dur = 4 + Math.random() * 3; }
-    const u = Math.min(1, (T - s.t0) / s.dur);
+  useFrame(({ clock }, dt) => {
+    const T = clock.elapsedTime, s = S.current, o = owl.current, L = letter.current; if (!o || !L) return;
+    const flap = (rate: number, amp: number) => { const f = Math.sin(T * rate) * amp; wl.current.rotation.z = f; wr.current.rotation.z = -f; };
+    const u = s.t0 < 0 ? 0 : Math.min(1, (T - s.t0) / s.dur);
     if (s.ph === 'wait') {
-      f.visible = false;
-      if (u >= 1) { s.ph = 'in'; s.t0 = T; s.dur = 7; }
-    } else if (s.ph === 'in') {   // flutters through the window, S-curves down, lands softly
-      f.visible = true; const e = 1 - Math.pow(1 - u, 1.7), calm = 1 - u;
-      bez(F_WIN, F_CTL, F_REST, e, tmp); tmp.x += Math.sin(u * 15) * 0.2 * calm; tmp.z += Math.cos(u * 11) * 0.12 * calm; tmp.y += Math.sin(u * 19) * 0.07 * calm;
-      f.position.copy(tmp); f.rotation.set(0.08 + Math.cos(u * 9) * 0.7 * calm, 0.7 + u * 2.2 * calm, 0.05 + Math.sin(u * 14) * 0.7 * calm);
-      if (u >= 1) { s.ph = 'rest'; s.t0 = T; s.dur = 45 + Math.random() * 25; }
-    } else if (s.ph === 'rest') {
-      f.visible = true; f.position.set(F_REST.x, F_REST.y + Math.sin(T * 1.6) * 0.01, F_REST.z); f.rotation.set(0.08, 0.7, 0.05);
-      if (u >= 1) { s.ph = 'out'; s.t0 = T; s.dur = 5.5; }
-    } else {   // a little gust: lifts off and drifts back out of the window
-      f.visible = true; const e = Math.pow(u, 1.5), calm = Math.min(1, u * 2.2);
-      bez(F_REST, F_CTL, F_WIN, e, tmp); tmp.x += Math.sin(u * 13) * 0.18 * calm; tmp.y += Math.sin(u * 17) * 0.06 * calm;
-      f.position.copy(tmp); f.rotation.set(0.08 + Math.cos(u * 9) * 0.6 * calm, 0.7 + u * 2.0, 0.05 + Math.sin(u * 14) * 0.6 * calm);
-      if (u >= 1) { s.ph = 'wait'; s.t0 = T; s.dur = 12 + Math.random() * 14; f.visible = false; }
+      o.visible = false; L.visible = false;
+      const g = get(), idle = g.gfHere && g.gfSeated && g.pose === 'sit' && secretReady() && !g.paused;
+      if (idle) s.acc += dt;
+      if (s.acc > 25 && (g.flowerTold || s.acc > 240)) { s.ph = 'in'; s.t0 = T; s.dur = 3; sfx('chime'); }   // she has had her first chat with him (or been here a long time)
+    } else if (s.ph === 'in') {   // a speck in the night sky grows into an owl as it flies up to the glass
+      o.visible = true; L.visible = false; const e = 1 - Math.pow(1 - u, 2);
+      o.position.lerpVectors(OWL_FAR, OWL_HOVER, e); o.position.y += Math.sin(u * 14) * 0.05 * (1 - u); o.position.x += Math.sin(u * 5) * 0.1 * (1 - u);
+      o.scale.setScalar(0.12 + 0.88 * e); o.rotation.set(0.1 * (1 - u), 0, Math.sin(u * 9) * 0.08 * (1 - u)); flap(26, 0.9);
+      if (u >= 1) { s.ph = 'hover'; s.t0 = T; s.dur = 1.6; }
+    } else if (s.ph === 'hover') {   // hovers outside the window holding the letter in its claws
+      o.visible = true; L.visible = true; o.scale.setScalar(1); o.position.copy(OWL_HOVER); o.position.y += Math.sin(T * 5) * 0.025; o.rotation.set(0, 0, 0); flap(20, 0.75);
+      L.position.set(o.position.x, o.position.y - 0.17, o.position.z + 0.06); L.rotation.set(1.25, 0, 0.1); L.scale.setScalar(0.5);
+      if (u >= 1) { s.ph = 'drop'; s.t0 = T; s.dur = 2.6; }
+    } else if (s.ph === 'drop') {   // lets go: the letter flutters in through the window to the floor while the owl swoops away
+      o.visible = true; L.visible = true;
+      const e = u * u * (1.35 - 0.35 * u), calm = 1 - u;   // falls, then settles
+      tmp.lerpVectors(LETTER_START, LETTER_FLOOR, Math.min(1, e));
+      tmp.x += Math.sin(u * 11) * 0.28 * calm; tmp.z += Math.sin(u * 7 + 1) * 0.12 * calm; tmp.y += Math.sin(u * Math.PI) * 0.28 * (1 - u);
+      L.position.copy(tmp); L.scale.setScalar(0.5 + 0.5 * Math.min(1, u * 2.2));
+      L.rotation.set(1.25 * (1 - Math.min(1, u * 1.15)) + Math.sin(u * 12) * 0.5 * calm, 0.22 * u + Math.sin(u * 6) * 0.9 * calm, 0.1 * calm + Math.cos(u * 10) * 0.5 * calm);   // upright → tumbling → flat on the floor
+      const v = Math.max(0, (u - 0.18) / 0.82), ev = v * v;   // owl swoops up and away, shrinking
+      o.position.lerpVectors(OWL_HOVER, OWL_AWAY, ev); o.position.y += Math.sin(v * 8) * 0.04; o.scale.setScalar(1 - 0.9 * ev); o.rotation.set(0, 0, -0.25 * v); o.visible = v < 0.99; flap(26, 0.95);
+      if (u >= 1) { s.ph = 'done'; s.t0 = T; s.dur = 1; s.said = false; o.visible = false; }
+    } else {   // the letter rests on the floor, glowing softly, until it is tapped
+      o.visible = false; L.visible = true; L.scale.setScalar(1);
+      L.position.set(LETTER_FLOOR.x, LETTER_FLOOR.y + Math.sin(T * 2.2) * 0.006, LETTER_FLOOR.z); L.rotation.set(0, 0.22, 0);
+      if (glow.current) { glow.current.scale.setScalar(1 + Math.sin(T * 2.6) * 0.12); (glow.current.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(T * 2.6) * 0.15; }
+      if (!s.said && T - s.t0 > 0.9) { s.said = true; s.visits++; owlLanded(s.visits === 1); }
     }
   });
-  return (
-    <group ref={g} visible={false} position={[1.5, 0.64, -2.2]} rotation={[0.08, 0.7, 0.05]}>
-      <mesh scale={[0.3, 0.012, 0.06]}><sphereGeometry args={[1, 16, 10]} /><meshStandardMaterial color="#ffffff" roughness={0.9} emissive="#fff6dc" emissiveIntensity={0.35} /></mesh>
-      <mesh position={[-0.04, 0.012, 0]} scale={[0.34, 0.006, 0.008]}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#e6dfcf" roughness={1} /></mesh>
-      <mesh><sphereGeometry args={[0.17, 12, 10]} /><meshBasicMaterial color="#fff2c8" transparent opacity={0.16} depthWrite={false} /></mesh>
-      <mesh onClick={e => { e.stopPropagation(); if (S.current.ph !== 'rest') return; const now = Date.now(); if (now - last.current < 1600) { last.current = 0; startHogwarts(); } else last.current = now; }}>
-        <sphereGeometry args={[0.32, 10, 8]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
-    </group>);
+  const open = () => { if (S.current.ph === 'done' && get().world === 'bedroom' && secretReady()) startHogwarts(); };
+  const white = <meshStandardMaterial color="#fbfaf6" roughness={0.9} emissive="#fff4d8" emissiveIntensity={0.25} />;
+  return (<>
+    <group ref={owl} visible={false} position={[2.9, 2.45, -2.86]}>
+      {/* faces the room (+z): body, belly, round head, face disc, eyes, beak, tail, two wings, little claws */}
+      <mesh position={[0, 0, 0]} scale={[0.1, 0.15, 0.09]}><sphereGeometry args={[1, 14, 12]} />{white}</mesh>
+      <mesh position={[0, -0.02, 0.05]} scale={[0.075, 0.115, 0.05]}><sphereGeometry args={[1, 12, 10]} /><meshStandardMaterial color="#efe4cf" roughness={1} /></mesh>
+      <mesh position={[0, 0.2, 0.01]} scale={[0.09, 0.085, 0.085]}><sphereGeometry args={[1, 14, 12]} />{white}</mesh>
+      <mesh position={[0, 0.2, 0.08]} scale={[0.07, 0.06, 0.02]}><sphereGeometry args={[1, 12, 8]} /><meshStandardMaterial color="#fffdf6" roughness={1} /></mesh>
+      {[-0.035, 0.035].map(x => <group key={x}><mesh position={[x, 0.21, 0.098]} scale={[0.026, 0.026, 0.014]}><sphereGeometry args={[1, 10, 8]} /><meshBasicMaterial color="#f2b01c" /></mesh>
+        <mesh position={[x, 0.21, 0.108]} scale={[0.012, 0.014, 0.008]}><sphereGeometry args={[1, 8, 6]} /><meshBasicMaterial color="#111" /></mesh></group>)}
+      <mesh position={[0, 0.185, 0.115]} rotation={[Math.PI / 2 + 0.3, 0, 0]} scale={[0.014, 0.03, 0.014]}><coneGeometry args={[1, 1, 6]} /><meshStandardMaterial color="#e8a43a" flatShading /></mesh>
+      <mesh position={[-0.05, 0.28, 0]} rotation={[0, 0, 0.4]} scale={[0.02, 0.04, 0.02]}><coneGeometry args={[1, 1, 5]} />{white}</mesh>
+      <mesh position={[0.05, 0.28, 0]} rotation={[0, 0, -0.4]} scale={[0.02, 0.04, 0.02]}><coneGeometry args={[1, 1, 5]} />{white}</mesh>
+      <mesh position={[0, -0.17, -0.06]} rotation={[0.5, 0, 0]} scale={[0.07, 0.12, 0.02]}><sphereGeometry args={[1, 10, 6]} /><meshStandardMaterial color="#e9e1d0" roughness={1} /></mesh>
+      <group ref={wl} position={[0.08, 0.06, -0.01]}><mesh position={[0.2, 0.0, 0]} rotation={[0, 0, 0.12]} scale={[0.22, 0.04, 0.09]}><sphereGeometry args={[1, 12, 8]} /><meshStandardMaterial color="#f3efe6" roughness={0.95} /></mesh></group>
+      <group ref={wr} position={[-0.08, 0.06, -0.01]}><mesh position={[-0.2, 0.0, 0]} rotation={[0, 0, -0.12]} scale={[0.22, 0.04, 0.09]}><sphereGeometry args={[1, 12, 8]} /><meshStandardMaterial color="#f3efe6" roughness={0.95} /></mesh></group>
+      {[-0.03, 0.03].map(x => <mesh key={x} position={[x, -0.16, 0.06]} scale={[0.012, 0.03, 0.012]}><sphereGeometry args={[1, 6, 6]} /><meshStandardMaterial color="#e8a43a" /></mesh>)}
+      <mesh><sphereGeometry args={[0.38, 12, 10]} /><meshBasicMaterial color="#fff2c8" transparent opacity={0.1} depthWrite={false} /></mesh>
+    </group>
+    <group ref={letter} visible={false} position={[0.95, 0.045, 0.95]}>
+      <mesh castShadow><boxGeometry args={[0.36, 0.012, 0.25]} /><meshStandardMaterial color="#efe0b8" roughness={0.9} /></mesh>
+      <mesh position={[0, 0.0075, 0]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.35, 0.245]} /><meshStandardMaterial map={tex} roughness={0.9} emissive="#ffe9b0" emissiveMap={tex} emissiveIntensity={0.18} /></mesh>
+      <mesh ref={glow} position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.95, 0.95]} /><meshBasicMaterial map={radialTex('rgba(255,224,140,1)')} transparent opacity={0.5} depthWrite={false} blending={THREE.AdditiveBlending} /></mesh>
+      <mesh onClick={e => { e.stopPropagation(); open(); }}><boxGeometry args={[0.7, 0.3, 0.55]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
+    </group>
+  </>);
 }
 /** can a secret world be opened right now? (not during the intro, a scene, or another transition) */
 const secretReady = () => { const g = get(); return g.intro === 'done' && g.started && !g.busy && !g.scene; };
-/** SECRET: a single red rose in a little glass vase beside the table lamp. Tapping it opens the proposal world. */
+/** SECRET: a single red rose in a little glass vase beside the table lamp. While SHE is in the room it slowly blooms a little bigger and
+ *  glows like gold (and shrinks back to a bud when she is away). Tapping it opens the proposal world. */
+const PETALS: { yaw: number; r: number; y: number; w: number; h: number; open: number; gold: number }[] = [
+  ...Array.from({ length: 6 }, (_, k) => ({ yaw: k * 1.047, r: 0.012, y: 0.31, w: 0.05, h: 0.075, open: 1.15, gold: 0.35 })),
+  ...Array.from({ length: 5 }, (_, k) => ({ yaw: 0.5 + k * 1.257, r: 0.008, y: 0.325, w: 0.043, h: 0.065, open: 0.75, gold: 0.6 })),
+  ...Array.from({ length: 4 }, (_, k) => ({ yaw: 0.2 + k * 1.571, r: 0.004, y: 0.34, w: 0.035, h: 0.055, open: 0.35, gold: 0.9 })),
+];
 function SecretRose() {
+  const bloom = useRef(0), root = useRef<THREE.Group>(null!), halo = useRef<THREE.Mesh>(null!), lite = useRef<THREE.PointLight>(null!), sp = useRef<THREE.InstancedMesh>(null!);
+  const piv = useRef<(THREE.Group | null)[]>([]), mats = useRef<(THREE.MeshStandardMaterial | null)[]>([]);
+  const dummy = useMemo(() => new THREE.Object3D(), []), red = useMemo(() => new THREE.Color('#c4132b'), []), gold = useMemo(() => new THREE.Color('#f4b82e'), []);
+  const SPK = useMemo(() => Array.from({ length: 10 }, (_, i) => ({ a: i * 0.628, r: 0.05 + (i % 3) * 0.03, sp: 0.5 + (i % 4) * 0.2, ph: i * 1.7 })), []);
+  useFrame(({ clock }, dt) => {
+    const T = clock.elapsedTime, g = get(), here = g.world === 'bedroom' && g.gfHere;
+    bloom.current += ((here ? 1 : 0) - bloom.current) * (1 - Math.exp(-0.9 * dt));   // ~3 s to open
+    const b = bloom.current, e = b * b * (3 - 2 * b), pulse = 0.5 + 0.5 * Math.sin(T * 2.2);
+    if (root.current) root.current.scale.setScalar(1 + 0.45 * e);   // "a little bigger" — grows with the bloom
+    PETALS.forEach((p, i) => {
+      const pv = piv.current[i], m = mats.current[i]; if (!pv || !m) return;
+      pv.rotation.x = 0.1 + (p.open - 0.1) * e + Math.sin(T * 1.5 + i) * 0.03 * e;
+      m.color.copy(red).lerp(gold, p.gold * e * 0.8); m.emissive.set('#ffb21e'); m.emissiveIntensity = e * (0.55 + 0.25 * pulse) * (0.5 + p.gold * 0.6);
+    });
+    if (halo.current) { halo.current.visible = e > 0.02; halo.current.scale.setScalar(0.35 + 0.55 * e + pulse * 0.06 * e); (halo.current.material as THREE.MeshBasicMaterial).opacity = 0.75 * e * (0.8 + 0.2 * pulse); }
+    if (lite.current) lite.current.intensity = e * (0.7 + 0.3 * pulse);
+    if (sp.current) {
+      sp.current.visible = e > 0.05;
+      SPK.forEach((k, i) => { const u = (T * k.sp * 0.25 + k.ph) % 1; dummy.position.set(Math.cos(k.a + T * 0.6) * k.r, 0.34 + u * 0.32, Math.sin(k.a + T * 0.6) * k.r); dummy.scale.setScalar(0.009 * Math.sin(u * Math.PI) * e); dummy.updateMatrix(); sp.current.setMatrixAt(i, dummy.matrix); });
+      sp.current.instanceMatrix.needsUpdate = true;
+    }
+  });
   return (
     <group position={[1.12, 0.59, -2.27]}>
       <mesh position={[0, 0.07, 0]}><cylinderGeometry args={[0.035, 0.045, 0.14, 14]} /><meshStandardMaterial color="#cfe8f0" transparent opacity={0.55} roughness={0.1} /></mesh>
-      <mesh position={[0, 0.2, 0]}><cylinderGeometry args={[0.008, 0.008, 0.26, 6]} />{mat('#3a7a3a')}</mesh>
-      <mesh position={[0.025, 0.17, 0]} rotation={[0, 0, -0.7]} scale={[0.04, 0.012, 0.02]}><sphereGeometry args={[1, 8, 6]} />{mat('#3f8a3f')}</mesh>
-      <mesh position={[0, 0.35, 0]} scale={[0.05, 0.05, 0.05]}><sphereGeometry args={[1, 12, 10]} /><meshStandardMaterial color="#c4132b" roughness={0.6} /></mesh>
-      <mesh position={[0, 0.375, 0]} scale={[0.04, 0.035, 0.04]}><sphereGeometry args={[1, 10, 8]} /><meshStandardMaterial color="#e02a44" roughness={0.6} /></mesh>
-      <mesh onClick={e => { e.stopPropagation(); if (get().world === 'bedroom' && secretReady()) startProposal(); }}>
+      <group ref={root}>
+        <mesh position={[0, 0.2, 0]}><cylinderGeometry args={[0.008, 0.008, 0.26, 6]} />{mat('#3a7a3a')}</mesh>
+        <mesh position={[0.025, 0.17, 0]} rotation={[0, 0, -0.7]} scale={[0.04, 0.012, 0.02]}><sphereGeometry args={[1, 8, 6]} />{mat('#3f8a3f')}</mesh>
+        <mesh position={[0, 0.34, 0]} scale={[0.04, 0.05, 0.04]}><sphereGeometry args={[1, 12, 10]} /><meshStandardMaterial color="#e02a44" emissive="#ffb21e" emissiveIntensity={0.15} roughness={0.6} /></mesh>
+        {PETALS.map((p, i) => (
+          <group key={i} position={[0, p.y, 0]} rotation={[0, p.yaw, 0]}>
+            <group ref={el => { piv.current[i] = el; }} rotation={[0.1, 0, 0]}>
+              <mesh position={[0, p.h / 2, p.r]} scale={[p.w, p.h, 0.012]}><sphereGeometry args={[1, 10, 8]} /><meshStandardMaterial ref={el => { mats.current[i] = el; }} color="#c4132b" roughness={0.55} side={THREE.DoubleSide} /></mesh>
+            </group>
+          </group>))}
+        <instancedMesh ref={sp} args={[undefined, undefined, 10]} frustumCulled={false} visible={false}><sphereGeometry args={[1, 6, 5]} /><meshBasicMaterial color="#ffe08a" blending={THREE.AdditiveBlending} transparent depthWrite={false} /></instancedMesh>
+        <mesh ref={halo} position={[0, 0.38, 0.05]} visible={false}><planeGeometry args={[1, 1]} /><meshBasicMaterial map={radialTex('rgba(255,205,90,1)')} transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} /></mesh>
+        <pointLight ref={lite} position={[0, 0.42, 0.08]} color="#ffc94d" intensity={0} distance={1.8} decay={2} />
+      </group>
+      <mesh position={[0, 0.3, 0]} onClick={e => { e.stopPropagation(); if (get().world === 'bedroom' && secretReady()) startProposal(); }}>
         <sphereGeometry args={[0.3, 10, 8]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
     </group>);
 }
@@ -245,7 +331,7 @@ function BedroomSet() { return (<>
     <Clock />
     {/* window + curtains */}
     <Window />
-    <SecretFeather /><SecretRose />
+    <SecretOwl /><SecretRose />
     <Box p={[2.9, 3.42, -2.95]} s={[1.7, 0.08, 0.1]} c={W} /><Box p={[2.9, 1.68, -2.93]} s={[1.6, 0.1, 0.16]} c={W} /><Box p={[2.9, 2.55, -2.95]} s={[0.05, 1.7, 0.04]} c={W} />
     <Box p={[2.0, 2.5, -2.85]} s={[0.4, 1.95, 0.14]} c="#d6c7a4" /><Box p={[3.8, 2.5, -2.85]} s={[0.4, 1.95, 0.14]} c="#d6c7a4" />
     {/* shelf, bookcase, desk, chair, dresser */}

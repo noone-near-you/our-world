@@ -104,6 +104,7 @@ export async function play(id: string): Promise<void> {
       set({ busy: false });
     }
     else if ('wishes' in s) { await fountainWishes(my); if (my !== token) return; }
+    else if ('hogwarts' in s) { await startHogwarts(); return; }
     else if ('ring' in s) {
       set({ line: '', options: [], ringBox: 'closed' });
       await new Promise<void>(r => { ringRes = r; });
@@ -438,7 +439,13 @@ export async function startFountain() {
   play('fountain_1');
 }
 
-// ---- the secret magic-school world: opened by a white feather on the bedroom bedside table (see Bedroom.tsx) ----
+/** the white owl's letter has just landed on the bedroom floor: he reacts (see the owl_* nodes in script.ts) */
+export function owlLanded(first: boolean) {
+  const g = get(); if (g.world !== 'bedroom' || g.busy || g.scene || g.paused || g.intro !== 'done') return;
+  play(first ? 'owl_letter' : 'owl_letter2');
+}
+
+// ---- the secret magic-school world: opened by tapping the Hogwarts letter the white owl drops in the bedroom (see Bedroom.tsx) ----
 export async function startHogwarts() {
   const g = get(); if (g.world !== 'bedroom' || g.busy || g.intro !== 'done' || !g.started || g.scene) return;
   token++; release?.(); sideOn = false; sideRel = null;
@@ -549,8 +556,9 @@ export async function pick(o: Opt) {
 }
 // The permanent side buttons work any time she is seated.
 export async function rail(a: Act) {
-  const g = get(); if (g.busy || sideOn || g.scene || (g.pose !== 'sit' && !(g.world === 'hogwarts' && g.pose === 'stand')) || !g.gfSeated || (g.kind === 'thought' && g.line)) return;
-  keep = { options: g.options, line: g.line, kind: g.kind }; sideOn = true; set({ busy: true, options: [], line: '' });
+  const g = get(), hog = g.world === 'hogwarts';   // in the magic-school world a lingering thought bubble must not block the buttons
+  if (g.busy || sideOn || g.scene || (g.pose !== 'sit' && !(hog && g.pose === 'stand')) || !g.gfSeated || (g.kind === 'thought' && g.line && !hog)) return;
+  keep = hog && g.kind === 'thought' ? { options: g.options, line: '', kind: 'say' } : { options: g.options, line: g.line, kind: g.kind }; sideOn = true; set({ busy: true, options: [], line: '' });
   await runAct(a);  // sfx from ACTS.ev at contact time
   const now = Date.now(); if (now - seqAt > 120000) seq = [];
   seqAt = now; seq = [...seq, a].slice(-4);

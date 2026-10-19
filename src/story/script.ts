@@ -16,7 +16,7 @@ import type { Opt, Game } from '../state/store';
 export type Act = 'hug' | 'kiss' | 'tease' | 'slap' | 'flower' | 'feed' | 'hold';
 export type Step = string | { thought: string } | { act: Act } | { sfx: Sfx } | { gf: 'enter' } | { tod: 'morning' | 'afternoon' | 'evening' | 'night' } | { wait: number }
   | { lamp: boolean } | { pose: Game['pose'] } | { sleepy: number } | { skip: string; ms?: number; intimate?: boolean } | { scene: boolean }
-  | { dress: 'casual' | 'beach' | 'swim'; caption?: string; pose?: Game['pose'] } | { set: Partial<Game> } | { go: string } | { tone: 'soft' | 'tease' } | { ring: true } | { wishes: true };
+  | { dress: 'casual' | 'beach' | 'swim'; caption?: string; pose?: Game['pose'] } | { set: Partial<Game> } | { go: string } | { tone: 'soft' | 'tease' } | { ring: true } | { wishes: true } | { hogwarts: true };
 export interface Node { steps: Step[]; options?: Opt[]; then?: string; route?: (g: Game) => string | undefined }
 
 export const nodes: Record<string, Node> = {
@@ -121,41 +121,72 @@ export const nodes: Record<string, Node> = {
   think_kiss: { steps: ["Oh, so we were thinking the same thing.", { sfx: 'heh' }, "Come here girl.", { act: 'kiss' }, "Better?"], then: 'where' },
   cute: { steps: ["Cute? …Say that again.", { sfx: 'shy' }, "I’m blushing. Don’t look at me."], then: 'where' },
 
-  where: { route: g => g.tod === 'night' ? 'where_night' : undefined,
+  where: { route: g => !g.flowerTold ? 'flower_story' : g.tod === 'night' ? 'where_night' : undefined,
     steps: ["Want to stay in bed with me?", "Or should we go somewhere else for a bit?",
-      { thought: "That little white feather on the bedside table… I keep looking at it." },
-      { thought: "And the rose beside the lamp. I never put it there." }],
+      { thought: "A little white owl keeps passing that window. I swear it knows something." },
+      { thought: "And the rose beside the lamp… it glows whenever you’re near." }],
     options: [ { label: "“Stay here… under the blanket with me.”", next: 'cuddle' },
       { label: "“I’m hungry… let’s cook something together.”", world: 'kitchen' },
       { label: "“Let’s go outside somewhere.”", next: 'out_ask' },
       { label: "“I feel sticky… shower with me?”", next: 'shower_plan' },
       { label: "“Take me back to the bedroom.”", world: 'bedroom' },
-      { label: "“Wait… what’s with that feather and the rose?”", next: 'hint_secrets' } ] },
+      { label: "“Wait… what’s with that owl and the rose?”", next: 'hint_secrets' } ] },
 
   // ---- hints about the two little secrets hidden in the bedroom ----
   hint_secrets: { steps: [
     { sfx: 'heh' }, "You noticed too?",
-    "That white feather on the bedside table… it wasn’t there this morning.",
-    "It reminds me of owls. Platforms. A school hidden in the clouds.",
-    { thought: "Some feathers want to be tapped twice. Just saying." },
-    "And the rose by the lamp — a single red rose in a tiny glass vase.",
+    "There’s a little white owl that visits our window sometimes. It reminds me of platforms. Letters. A school hidden in the clouds.",
+    { thought: "If it ever drops something for you, don’t ignore it. Just saying." },
+    "And the rose by the lamp — it opens up the second you walk in, and glows like gold.",
     "I didn’t buy it. But it makes me think about one very important question I haven’t asked yet.",
     { thought: "If a rose is sitting right there, someone should probably touch it." },
     "Anyway. Maybe the room is trying to tell us something.",
     { sfx: 'chuckle' }, "Curious little things, aren’t they?" ],
     then: 'where' },
 
+  // ---- the rose that blooms for her (told once, the first time they get to decide where to go) ----
+  flower_story: { steps: [
+    { set: { flowerTold: true } },
+    "Wait. Look at the rose by the lamp.", { sfx: 'heh' },
+    "It opened the second you walked in. Did you notice?",
+    "Nobody watered it. Nobody touched it. It just… bloomed.",
+    "Let me tell you a little story.",
+    "There was once a flower that never bloomed. Not in the spring, not in the sun, not for anyone.",
+    "It waited, quietly, for a very long time.",
+    "Then one day a girl walked into the room… and it opened. On its own. No reason, no reminder.",
+    "The whole room turned to gold around it.", { sfx: 'breath' },
+    "I want to give you that flower, babe. A flower that blooms on its own by your grace, and shines like gold whenever you’re near.",
+    { thought: "Because that’s exactly what you do to everything around me." } ],
+    options: [ { label: "“You’re making me blush…”", next: 'flower_blush' }, { label: "“Then it’s mine. Keep it glowing.”", next: 'flower_mine' } ] },
+  flower_blush: { steps: [{ sfx: 'shy' }, "Good. Stay blushing. It suits the gold."], then: 'where' },
+  flower_mine: { steps: [{ sfx: 'chuckle' }, "Always. As long as you keep walking into this room."], then: 'where' },
+
+  // ---- the white owl that brings a Hogwarts letter to the window ----
+  owl_letter: { steps: [
+    { sfx: 'breath' }, "Wait… did you see that?!",
+    "A little white owl was just outside the window. It dropped something — right there by your feet." ],
+    options: [ { label: "“Is that from Hogwarts?!”", next: 'owl_b' }, { label: "“What is that…?”", next: 'owl_b' } ] },
+  owl_b: { steps: [
+    "It’s an envelope. And it says Hogwarts on it, babe.", { sfx: 'heh' },
+    "Hogwarts… delivered by owl. That’s not just a letter. That’s something magical.",
+    "Go on. Check it." ],
+    options: [ { label: "“Let’s check it!”", next: 'owl_go' }, { label: "“Maybe later…”", next: 'owl_later' } ] },
+  owl_go: { steps: [ "Hold my hand. I have a feeling we’re about to go somewhere very far away.", { hogwarts: true } ] },
+  owl_later: { steps: [ "Okay. It’ll wait for you.", { thought: "The letter keeps glowing on the floor. Tap it whenever you’re ready." } ], then: 'where' },
+  owl_letter2: { steps: [ "The owl’s back. Another Hogwarts letter, by your feet." ],
+    options: [ { label: "“Let’s check it!”", next: 'owl_go' }, { label: "“Maybe later…”", next: 'owl_later' } ] },
+
   where_night: { steps: [
     "It’s late…",
     "Outside can wait until tomorrow.",
     "Want to stay in with me? Kitchen, shower… or just this bed.",
-    { thought: "The feather on the bedside table glows a little at night. Or maybe I’m imagining it." } ],
+    { thought: "The rose by the lamp glows like a little gold lantern at night. Or maybe I’m imagining it." } ],
     options: [
       { label: "“Stay here under the blanket.”", next: 'cuddle' },
       { label: "“I’m hungry… kitchen?”", world: 'kitchen' },
       { label: "“Shower with me.”", next: 'shower_plan' },
       { label: "“I still want to go outside.”", next: 'out_night' },
-      { label: "“Wait… what’s with that feather and the rose?”", next: 'hint_secrets' } ] },
+      { label: "“Wait… what’s with that owl and the rose?”", next: 'hint_secrets' } ] },
 
   where2: { steps: ["Where to?"], options: [
     { label: "“The kitchen… I’m getting hungry.”", world: 'kitchen' },

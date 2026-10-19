@@ -1,4 +1,4 @@
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
@@ -818,6 +818,7 @@ function Scene({ ctl }: { ctl: Ctl }) {
   useEffect(() => subscribe(() => tick(n => n + 1)), []);
   const g0 = get();
   const tod = g0.tod, world = g0.world, cfg = CFG[world] ?? CFG.bedroom;
+  const lit = world !== 'hogwarts' && world !== 'fountain' && world !== 'proposal';   // PERF: see the lights below
   const lampOn = g0.lamp, pose = g0.pose;
   const amb = useRef<THREE.AmbientLight>(null!), moon = useRef<THREE.DirectionalLight>(null!), tbl = useRef<THREE.PointLight>(null!);
   const rg = useRef({ bw: 0, sw: 0, hw: 0 }), fog = useRef(new THREE.Fog('#6fc4f6', 28, 80)), pfog = useRef(new THREE.Fog('#0a1230', 45, 150)), ffog = useRef(new THREE.Fog('#0a1230', 40, 150)), hfog = useRef(new THREE.Fog('#3a2a5e', 60, 260)), hemi = useRef<THREE.HemisphereLight>(null!), lamp = useRef<THREE.PointLight>(null!), sun = useRef<THREE.DirectionalLight>(null!), st = useRef({ x: 1.9, lx: 0.6 }), bg = useRef(new THREE.Color());
@@ -945,12 +946,15 @@ function Scene({ ctl }: { ctl: Ctl }) {
     anch.mid = { x: (anch.him.x + anch.her.x) / 2, y: Math.min(anch.him.y, anch.her.y) + 30 };
   });
   return (<>
+    <AdaptiveQuality />
     <ambientLight ref={amb} intensity={0.45} />
     <hemisphereLight ref={hemi} args={[cfg.hemi[0], cfg.hemi[1], 1]} />
-    <pointLight ref={lamp} position={[-2.2, 2.6, -1.8]} intensity={cfg.lamp} distance={9} color="#ffbf70" castShadow shadow-mapSize={[512, 512]} />
-    <directionalLight ref={sun} position={[4, 5, -1]} intensity={cfg.sun[1]} color={cfg.sun[0]} castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-6} shadow-camera-right={6} shadow-camera-top={6} shadow-camera-bottom={-6} />
-    <pointLight ref={tbl} position={[1.3, 1.05, -2.15]} intensity={0} distance={8} color="#ffbf70" />
-    <directionalLight ref={moon} position={[3.2, 3.2, -1.5]} intensity={0} color="#8fa8ff" />
+    {/* PERF: in the secret worlds (magic school, wish fountain, proposal) these four lights are at intensity 0, but they still cost a
+        6-face cube shadow pass + a 1024 shadow pass every frame and slow every material's shader. They are switched off there (looks identical). */}
+    <pointLight ref={lamp} visible={lit} position={[-2.2, 2.6, -1.8]} intensity={cfg.lamp} distance={9} color="#ffbf70" castShadow={lit} shadow-mapSize={[512, 512]} />
+    <directionalLight ref={sun} visible={lit} position={[4, 5, -1]} intensity={cfg.sun[1]} color={cfg.sun[0]} castShadow={lit} shadow-mapSize={[1024, 1024]} shadow-camera-left={-6} shadow-camera-right={6} shadow-camera-top={6} shadow-camera-bottom={-6} />
+    <pointLight ref={tbl} visible={lit} position={[1.3, 1.05, -2.15]} intensity={0} distance={8} color="#ffbf70" />
+    <directionalLight ref={moon} visible={lit} position={[3.2, 3.2, -1.5]} intensity={0} color="#8fa8ff" />
     <group key={`world-${world}`}>
       {world === 'bedroom' && <BedroomSet />}
       {world === 'kitchen' && <><KitchenSet /><BubbleBurst /></>}
@@ -966,6 +970,26 @@ function Scene({ ctl }: { ctl: Ctl }) {
     <Person i={0} ctl={ctl} x={-0.55} skin="#e3b48c" hair="#2a2220" top="#4a6b40" pants="#2e2e32" />
     <Person i={1} ctl={ctl} x={0.25} skin="#edc3a0" hair="#7a4a34" top="#d98a96" pants="#2e2e32" long clip />
   </>);
+}
+
+
+/** PERF: keeps the picture as sharp as the phone can hold. Starts at the best resolution; if the phone can't keep ~45 fps it steps the
+ *  render resolution down a little (never below 1x), and if it is comfortably fast again it steps back up. On a good phone nothing changes. */
+function AdaptiveQuality() {
+  const { gl, setDpr } = useThree();
+  const st = useRef({ acc: 0, n: 0, dpr: Math.min(1.5, window.devicePixelRatio || 1), cool: 2 });
+  useFrame((_, dt) => {
+    const s = st.current; if (dt > 0.5) return;   // ignore tab-switch / world-switch hitches
+    s.acc += dt; s.n++;
+    if (s.acc < 1.5) return;
+    const fps = s.n / s.acc; s.acc = 0; s.n = 0;
+    if (s.cool > 0) { s.cool--; return; }
+    const max = Math.min(1.5, window.devicePixelRatio || 1);
+    if (fps < 42 && s.dpr > 1) { s.dpr = Math.max(1, s.dpr - 0.25); setDpr(s.dpr); s.cool = 2; }
+    else if (fps > 57 && s.dpr < max) { s.dpr = Math.min(max, s.dpr + 0.25); setDpr(s.dpr); s.cool = 4; }
+  });
+  useEffect(() => { void gl; }, [gl]);
+  return null;
 }
 
 const hearts = () => { for (let i = 0; i < 8; i++) setTimeout(() => {
@@ -1008,7 +1032,7 @@ export default function Bedroom() {
         shadows
         dpr={[1, 1.5]}
         frameloop={visible ? 'always' : 'never'}
-        gl={{ antialias: true, powerPreference: 'default', alpha: false }}
+        gl={{ antialias: true, powerPreference: 'high-performance', alpha: false, stencil: false }}
         camera={{ position: [0, 2, 5.6], fov: 50 }}
         onCreated={({ gl, scene }) => {
           gl.setClearColor(bg);

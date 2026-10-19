@@ -44,6 +44,7 @@ export function playHpClip(file: string, volume: number, o: { loop?: boolean; on
     const a = el = new Audio(url(file));
     active = true; a.loop = !!o.loop; a.volume = Math.max(0, Math.min(1, volume)); endCb = o.onEnd ?? null;
     a.onplaying = () => { if (el === a) o.onStart?.(); };
+    a.onpause = () => { if (el === a && !a.ended && active) void a.play().catch(() => { /* */ }); };   // the phone paused it (audio focus): carry on
     a.onended = () => { if (el === a) { el = null; finish(); } };
     a.onerror = () => { if (el === a) { el = null; finish(); } };
     void a.play().catch(() => { if (el === a) { el = null; finish(); } });

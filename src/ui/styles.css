@@ -270,3 +270,17 @@ body.hp-bar .bub.her{right:calc(max(12px,env(safe-area-inset-right)) + 70px)}
 .letter p{margin:.35rem 0 .7rem;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:clamp(1rem,3.8vw,1.22rem);line-height:1.5}
 .letter small{opacity:.55;font-size:.68rem;letter-spacing:.12em;text-transform:uppercase}
 @keyframes letterIn{from{opacity:0;transform:translate(-50%,-40%) rotate(-6deg) scale(.85)}to{opacity:1;transform:translate(-50%,-50%) rotate(-1.2deg) scale(1)}}
+
+/* ===== PERF (phones): a CSS blur over a live WebGL canvas is re-computed every frame and is the #1 cause of lag in Chrome on Android.
+   On touch screens the blur is dropped and the glass panels get a touch more tint, so they look the same but cost nothing. ===== */
+@media (hover: none) and (pointer: coarse) {
+  *, *::before, *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  button { background: rgba(255,255,255,.1); }
+  .rail button, .lampbtn, .world-toggle, .music-btn { background: rgba(22,17,14,.58); }
+  .bub { box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+  .cinesub { background: rgba(14,10,30,.58); }
+  .exit-overlay { background: rgba(8,6,5,.86); }
+  .wish-card { background: rgba(30,24,70,.7); }
+}
+/* keep the canvas on its own GPU layer, never re-laid-out by the HUD above it */
+.bedroom canvas { touch-action: none; transform: translateZ(0); }

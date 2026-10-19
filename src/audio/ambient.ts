@@ -43,20 +43,19 @@ function waitReady(el: HTMLAudioElement, ms = 2000): Promise<void> {
   });
 }
 
-/** Warm CDN cache for one world's ambient (and beach wave sfx). */
+/** Fully downloaded copies (blob URLs) of each world's ambient file: once a world is in here it starts INSTANTLY, with no network wait. */
+const blobUrls = new Map<string, string>(), blobPending = new Set<string>();
+const ambientPath = (world: string) => mediaUrl(`/ambient/${world}/ambient.mp3`);
+function fetchBlob(path: string) {
+  if (blobUrls.has(path) || blobPending.has(path)) return;
+  blobPending.add(path);
+  fetch(path, { mode: 'cors' }).then(r => (r.ok ? r.blob() : Promise.reject())).then(b => { blobUrls.set(path, URL.createObjectURL(b)); }).catch(() => { /* fall back to streaming the URL */ }).finally(() => blobPending.delete(path));
+}
+
+/** Warm one world's ambient (and beach wave sfx). */
 export function preloadAmbient(world: string) {
-  const path = mediaUrl(`/ambient/${world}/ambient.mp3`);
-  if (!ambientCache.has(path)) {
-    try {
-      const el = new Audio();
-      el.preload = 'auto';
-      el.crossOrigin = 'anonymous';
-      el.loop = true;
-      el.src = path;
-      el.load();
-      ambientCache.set(path, el);
-    } catch { /* */ }
-  }
+  const path = ambientPath(world);
+  fetchBlob(path);
   // beach ocean waves live in public/sfx (shipped with the game), NOT on the music CDN
   if (world === 'beach') {
     const waveSrc = '/sfx/ocean_waves.mp3';
@@ -73,9 +72,12 @@ export function preloadAmbient(world: string) {
   }
 }
 
-/** Preload every world's ambient so the first world hop isn't laggy on CDN. */
+/** Preload every world's ambient: the bedroom FIRST (it is the one needed right after "Tap to begin"), the others once it has arrived. */
 export function preloadAllAmbients() {
-  for (const w of AMBIENT_WORLDS) preloadAmbient(w);
+  const bed = ambientPath('bedroom');
+  preloadAmbient('bedroom');
+  const rest = () => AMBIENT_WORLDS.filter(w => w !== 'bedroom').forEach(preloadAmbient);
+  const t0 = Date.now(), iv = window.setInterval(() => { if (blobUrls.has(bed) || Date.now() - t0 > 4000) { clearInterval(iv); rest(); } }, 150);
 }
 
 function targetVol() {
@@ -105,15 +107,14 @@ function playFile(world: string) {
     return;
   }
   stopFile();
-  // warm this world + keep others buffering in background
   preloadAmbient(world);
-  const path = mediaUrl(`/ambient/${world}/ambient.mp3`);
+  const path = ambientPath(world);
   const a = new Audio();
   a.loop = true;
   a.preload = 'auto';
   a.volume = 0.001;
   a.crossOrigin = 'anonymous'; // needed when loading from CDN
-  a.src = path;
+  a.src = blobUrls.get(path) ?? path;   // already downloaded → instant; otherwise it streams and starts the moment the first data arrives
   a.onerror = () => {
     // no file → silence (no procedural fallback)
     try { a.pause(); a.src = ''; } catch { /* */ }
@@ -122,13 +123,10 @@ function playFile(world: string) {
   a.onplaying = () => applyVol();
   audio = a;
   currentWorld = world;
-  // wait briefly for CDN buffer so ambient starts cleanly
-  waitReady(a, 1800).then(() => {
-    if (audio !== a || currentWorld !== world) return;
-    const p = a.play();
-    if (p && typeof p.catch === 'function') p.catch(() => { /* autoplay / missing */ });
-    setTimeout(applyVol, 80);
-  });
+  // start RIGHT NOW (inside the tap, so the phone allows it) — no waiting for the buffer
+  const p = a.play();
+  if (p && typeof p.catch === 'function') p.catch(() => { /* autoplay / missing */ });
+  applyVol();
   startWaveLoop(world);
 }
 

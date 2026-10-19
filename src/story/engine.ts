@@ -2,6 +2,7 @@ import { get, set, type Opt, type Game } from '../state/store';
 import { nodes, exchanges, lampPool, type Act } from './script';
 import { sfx, setSfxMuted, startMoanLoop, stopMoanLoop } from '../audio/audio';
 import { playSoftMusic, onWorldChange, onSongUserPicked, getSongName } from '../audio/music';
+import { hpPreloadScore } from '../audio/hpAudio';
 import { setAmbientWorld, startAmbientIfNeeded, setShowerWater, setIntimateAudio, stopAllAmbient } from '../audio/ambient';
 import { pauseMusic, resumeMusic, stopMusic, playSlot, WORLD_SONGS } from '../audio/music';
 import { BODY, FX } from '../worlds/anchors';
@@ -455,6 +456,7 @@ export async function startHogwarts() {
   set({ options: [], line: '', busy: true, fade: 1 });
   await sleep(900);
   stopMusic(); stopAllAmbient(); setSfxMuted(false);
+  hpPreloadScore();   // the 4 MB of music downloads during the black caption screen
   set({ caption: 'Let’s visit the world of Harry Potter' });
   await sleep(4400);
   set({ caption: '' });

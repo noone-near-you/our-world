@@ -1,4 +1,4 @@
-import { get } from '../state/store';
+import { get, subscribe } from '../state/store';
 import { getAudioCtx } from './audio';
 import { startCrowd, stopCrowd, crowdCheer } from './proposalAudio';
 import { stopHpTheme } from './hpTheme';
@@ -93,24 +93,55 @@ function scheduleBar(c: AudioContext, o: AudioNode, n: number, t: number) {
   b.mel.forEach(([at, m, len]) => { celesta(c, o, t + at * BEAT, m + (n >= 8 ? 0 : 0), len * BEAT, 0.12); if (I > 0.5) horn(c, o, t + at * BEAT, m - 12, len * BEAT * 0.95, 0.045 * I); });
   if (I > 0.45) { timpani(c, o, t, 0.2 * I); if (I > 0.7) { timpani(c, o, t + BEAT * 2, 0.12 * I); } }
 }
+/* The waltz is PRE-RENDERED (public/hogwarts/score_soft.wav + score_big.wav, two seamless 15.6 s loops of the same music: quiet / full orchestra).
+ * The phone only plays and crossfades them, so there is no live synthesis to crackle or break up when the phone is busy.
+ * If the files can't be loaded, the old live-synthesized score below is used instead. */
+const scoreUrl = (n: string) => `${(import.meta.env.BASE_URL || '/').replace(/\/?$/, '/')}hogwarts/score_${n}.wav`;
+let scoreBufs: Promise<AudioBuffer[] | null> | null = null;
+/** download + decode the two loops (call early, e.g. when the Hogwarts world opens) */
+export function hpPreloadScore() {
+  if (!scoreBufs) scoreBufs = Promise.all(['soft', 'big'].map(n => fetch(scoreUrl(n)).then(r => (r.ok ? r.arrayBuffer() : Promise.reject())).then(b => new Promise<AudioBuffer>((res, rej) => getAudioCtx().decodeAudioData(b, res, rej))))).catch(() => { scoreBufs = null; return null; });
+  return scoreBufs;
+}
+let mRec: { srcs: AudioBufferSourceNode[]; gs: GainNode[] } | null = null, mWant = false, mTok = 0, mVol = 0.9, mLast = -1;
+const eff = () => (on() ? mVol : 0.0001);
+function applyMix(fade = 1.5) {
+  if (!mRec) return; const c = getAudioCtx(), k = Math.max(0, Math.min(1, (mInt - 0.3) / 0.6));
+  [Math.cos(k * Math.PI / 2), Math.sin(k * Math.PI / 2)].forEach((v, i) => { const g = mRec!.gs[i].gain; g.cancelScheduledValues(c.currentTime); g.setValueAtTime(g.value, c.currentTime); g.linearRampToValueAtTime(Math.max(0.0001, v), c.currentTime + fade); });
+}
+function applyVol(fade = 1.2) {
+  if (!mBus) return; const c = getAudioCtx(), v = eff(); mLast = v;
+  mBus.gain.cancelScheduledValues(c.currentTime); mBus.gain.setValueAtTime(Math.max(0.0001, mBus.gain.value), c.currentTime); mBus.gain.linearRampToValueAtTime(v, c.currentTime + fade);
+}
+function startRec(bufs: AudioBuffer[]) {
+  const c = getAudioCtx(), m = c.createGain(); m.gain.value = 0.0001; m.connect(bus(c));
+  const t = c.currentTime + 0.05, gs = bufs.map(() => { const g = c.createGain(); g.gain.value = 0.0001; g.connect(m); return g; });
+  const srcs = bufs.map((b, i) => { const sr = c.createBufferSource(); sr.buffer = b; sr.loop = true; sr.loopStart = 0; sr.loopEnd = b.duration; sr.connect(gs[i]); sr.start(t); return sr; });
+  mBus = m; mRec = { srcs, gs }; applyMix(0.05); applyVol(2.5);
+}
+function startSynth() {
+  const c = getAudioCtx(), o = bus(c), m = c.createGain();
+  m.gain.value = 0.0001; m.gain.linearRampToValueAtTime(mVol, c.currentTime + 2.5); m.connect(o); if (verb) m.connect(verb); mBus = m;
+  mBar = 0; mNext = c.currentTime + 0.3;
+  const tick = () => { while (mNext < c.currentTime + 1.8) { if (on()) scheduleBar(c, m, mBar, mNext); mBar++; mNext += BEAT * 3; } };
+  tick(); mTimer = window.setInterval(tick, 250);
+}
 /** start (or retune) the film score. intensity: 0 soft … 1 big adventure */
 export function startHpScore(intensity = 0.35, volume = 0.9) {
-  mInt = intensity; if (hpClipActive()) volume = 0.0001;   // a theme clip is playing: stay silent
-  if (mTimer !== null) { if (mBus) { const c = getAudioCtx(); mBus.gain.cancelScheduledValues(c.currentTime); mBus.gain.linearRampToValueAtTime(volume, c.currentTime + 1.2); } return; }
-  const c = getAudioCtx(), o = bus(c), m = c.createGain();
-  m.gain.value = 0.0001; m.gain.linearRampToValueAtTime(volume, c.currentTime + 2.5); m.connect(o); if (verb) m.connect(verb); mBus = m;
-  mBar = 0; mNext = c.currentTime + 0.3;
-  const tick = () => { while (mNext < c.currentTime + 0.5) { if (on()) scheduleBar(c, m, mBar, mNext); mBar++; mNext += BEAT * 3; } };
-  tick(); mTimer = window.setInterval(tick, 120);
+  mInt = intensity; mVol = hpClipActive() ? 0.0001 : volume;   // a theme clip is playing: stay silent
+  if (mWant) { applyMix(); applyVol(1.2); return; }
+  mWant = true; const my = ++mTok;
+  void hpPreloadScore().then(bufs => { if (!mWant || my !== mTok) return; if (bufs) startRec(bufs); else startSynth(); });
 }
-export function setHpScore(intensity: number, volume = 0.9) { mInt = intensity; if (hpClipActive()) volume = 0.0001; if (mBus) { const c = getAudioCtx(); mBus.gain.cancelScheduledValues(c.currentTime); mBus.gain.setValueAtTime(mBus.gain.value, c.currentTime); mBus.gain.linearRampToValueAtTime(volume, c.currentTime + 1.5); } }
+export function setHpScore(intensity: number, volume = 0.9) { mInt = intensity; mVol = hpClipActive() ? 0.0001 : volume; applyMix(); applyVol(1.5); }
 export function stopHpScore(fade = 1.8) {
-  if (mTimer === null) return;
-  clearInterval(mTimer); mTimer = null;
-  const m = mBus, c = getAudioCtx();
-  if (m) { try { m.gain.cancelScheduledValues(c.currentTime); m.gain.setValueAtTime(m.gain.value, c.currentTime); m.gain.linearRampToValueAtTime(0.0001, c.currentTime + fade); } catch { /* */ } window.setTimeout(() => { try { m.disconnect(); } catch { /* */ } }, fade * 1000 + 600); }
-  mBus = null;
+  if (!mWant) return; mWant = false; mTok++;
+  if (mTimer !== null) { clearInterval(mTimer); mTimer = null; }
+  const m = mBus, rec = mRec, c = getAudioCtx(); mRec = null; mBus = null;
+  if (m) { try { m.gain.cancelScheduledValues(c.currentTime); m.gain.setValueAtTime(m.gain.value, c.currentTime); m.gain.linearRampToValueAtTime(0.0001, c.currentTime + fade); } catch { /* */ } window.setTimeout(() => { try { rec?.srcs.forEach(x => x.stop()); m.disconnect(); } catch { /* */ } }, fade * 1000 + 600); }
 }
+// sound switched on / off while the film runs
+subscribe(() => { if (mBus && eff() !== mLast) applyVol(0.4); });
 
 /* ---------- steam train ---------- */
 let trainTimer: number | null = null, trainSpeed = 0;
@@ -185,87 +216,149 @@ export function hpCheer() { if (on()) crowdCheer(); }
 export function hpBroomLoop(level: number) { hpWind(level); }
 
 /* ---------- voices (browser text-to-speech; silent if the device has none) ----------
- * - every character gets its own voice: men and women are told apart by the voice name, and each character takes a different voice of
- *   its gender when the device has several. Where the browser gives no gender hint at all, pitch alone keeps men deep and women high.
- * - lines are queued, never cut off: the next line waits until the current one has finished.
- * - the spoken text is re-spelled so the voice says "Hogwarts" and "Hermione" properly (the on-screen subtitle stays as written). */
+ * Made for Chrome on phones, where the list of voices is different on every device:
+ *  - ONE male voice and ONE female voice are chosen (the same way every time, so a character never changes voice between lines),
+ *    and the characters are told apart by pitch + speed: Hagrid / Snape / Ollivander / Dumbledore low and slow, Ron / Harry in the middle,
+ *    McGonagall a calm lower woman, Hermione bright and high.
+ *  - pitches stay inside the range phone voices can really do (very low values turn into mumbling, that was the old problem).
+ *  - if the phone has only one voice (or its gender can't be told), pitch alone keeps the men deep and the women high.
+ *  - long lines are spoken sentence by sentence (Chrome on Android drops or cuts long utterances), lines are queued and never cut off.
+ *  - the spoken text is re-spelled so names come out clearly (the on-screen subtitle stays as written). */
 type Gender = 'male' | 'female';
-const VOICES: Record<string, { pitch: number; rate: number; gender: Gender }> = {
-  hagrid:     { gender: 'male',   pitch: 0.1,  rate: 0.88 },   // huge, gruff
-  snape:      { gender: 'male',   pitch: 0.3,  rate: 0.82 },   // slow, low, silky
-  ollivander: { gender: 'male',   pitch: 0.5,  rate: 0.85 },   // old, soft, deep
-  dumbledore: { gender: 'male',   pitch: 0.65, rate: 0.88 },   // warm, calm, deep
-  nick:       { gender: 'male',   pitch: 0.85, rate: 0.92 },
-  ron:        { gender: 'male',   pitch: 1.0,  rate: 1.05 },
-  harry:      { gender: 'male',   pitch: 1.1,  rate: 1.0 },
-  mcgonagall: { gender: 'female', pitch: 0.95, rate: 0.95 },   // stern, lower woman
-  hermione:   { gender: 'female', pitch: 1.4,  rate: 1.08 },   // bright, quick
+/** pitch when a real voice of that gender was found ('sure') / when pitch alone has to carry the gender ('alone') */
+const VOICES: Record<string, { gender: Gender; sure: number; alone: number; rate: number }> = {
+  hagrid:     { gender: 'male',   sure: 0.70, alone: 0.56, rate: 0.86 },   // huge, gruff, slow
+  snape:      { gender: 'male',   sure: 0.80, alone: 0.62, rate: 0.84 },   // low, slow, silky
+  ollivander: { gender: 'male',   sure: 0.88, alone: 0.70, rate: 0.86 },   // old, soft
+  dumbledore: { gender: 'male',   sure: 0.84, alone: 0.66, rate: 0.90 },   // warm, calm, deep
+  nick:       { gender: 'male',   sure: 0.98, alone: 0.80, rate: 0.94 },
+  ron:        { gender: 'male',   sure: 1.06, alone: 0.86, rate: 1.04 },
+  harry:      { gender: 'male',   sure: 1.14, alone: 0.94, rate: 1.00 },
+  mcgonagall: { gender: 'female', sure: 1.00, alone: 1.22, rate: 0.94 },   // stern, lower woman
+  hermione:   { gender: 'female', sure: 1.30, alone: 1.50, rate: 1.04 },   // bright, quick, high
 };
-const FEMALE_RE = /female|woman|girl|zira|hazel|susan|samantha|karen|moira|tessa|fiona|victoria|serena|kate|allison|ava\b|joanna|salli|kendra|kimberly|ivy|amy|emma|libby|sonia|maisie|natasha|clara|heera|neerja|catherine|linda|heather|aria|jenny|michelle|nicole|olivia|google us english|x-(sfg|tpc|tpf|iob|iog|ena|enb)/i;
-const MALE_RE = /(^|[^a-z])male([^a-z]|$)|david|mark\b|james|george|daniel|alex\b|fred|ryan|\bguy\b|thomas|oliver|arthur|rishi|gordon|ralph|matthew|aaron|bruce|eric|christopher|roger|brian|andrew|liam|connor|prabhat|ravi|hemant|davis|jason|tony|\bsam\b|x-(iol|iom|tpd|rjs|gba)/i;
-const genderOf = (v: SpeechSynthesisVoice): Gender | '' => FEMALE_RE.test(v.name) ? 'female' : MALE_RE.test(v.name) ? 'male' : '';
-const accentScore = (v: SpeechSynthesisVoice) => /en[-_]GB/i.test(v.lang) ? 3 : /en[-_](AU|IE|NZ|ZA|IN)/i.test(v.lang) ? 2 : /en[-_]US/i.test(v.lang) ? 1 : 0;
+// the voice name is checked together with its id: Chrome on Android hides the gender in ids like "en-us-x-tpd-local"
+const FEMALE_RE = /female|woman|girl|zira|hazel|susan|samantha|karen|moira|tessa|fiona|victoria|serena|kate|allison|ava\b|joanna|salli|kendra|kimberly|ivy|amy|emma|libby|sonia|maisie|natasha|clara|heera|neerja|swara|catherine|linda|heather|aria|jenny|michelle|nicole|olivia|x-(sfg|tpc|tpf|iob|iog|gba|gbc|fis|aua|auc|ene|ahp|enc)\b/i;
+const MALE_RE = /(^|[^a-z])male([^a-z]|$)|david|mark\b|james|george|daniel|alex\b|fred|ryan|\bguy\b|thomas|oliver|arthur|rishi|gordon|ralph|matthew|aaron|bruce|eric|christopher|roger|brian|andrew|liam|connor|prabhat|ravi|hemant|davis|jason|tony|\bsam\b|x-(iol|iom|tpd|rjs|gbb|gbd|aub|aud|end|eng)\b/i;
+const genderOf = (v: SpeechSynthesisVoice): Gender | '' => { const k = `${v.name} ${v.voiceURI}`; return FEMALE_RE.test(k) ? 'female' : MALE_RE.test(k) ? 'male' : ''; };
+const voiceScore = (v: SpeechSynthesisVoice) =>
+  (/en[-_]GB/i.test(v.lang) ? 4 : /en[-_](AU|IE|NZ|ZA)/i.test(v.lang) ? 3 : /en[-_]IN/i.test(v.lang) ? 2.5 : /en[-_]US/i.test(v.lang) ? 2 : 0)
+  + (v.localService ? 1.5 : 0)                       // on-device voices start at once and never drop out (network voices stutter on mobile data)
+  + (/natural|neural|enhanced|premium|google/i.test(v.name) ? 1 : 0);
 
-let voiceCache: { n: number; map: Record<string, { voice?: SpeechSynthesisVoice; sure: boolean }> } | null = null;
-function voiceFor(who: string): { voice?: SpeechSynthesisVoice; sure: boolean } {
-  const syn = window.speechSynthesis, all = syn.getVoices().filter(x => /^en/i.test(x.lang));
+let voiceCache: { n: number; male?: SpeechSynthesisVoice; female?: SpeechSynthesisVoice; maleSure: boolean; femaleSure: boolean } | null = null;
+function voicePick(g: Gender): { voice?: SpeechSynthesisVoice; sure: boolean } {
+  const all = window.speechSynthesis.getVoices().filter(x => /^en/i.test(x.lang) || /^en/i.test(x.name));
   if (!voiceCache || voiceCache.n !== all.length) {
-    const sorted = [...all].sort((x, y) => accentScore(y) - accentScore(x) || Number(y.localService) - Number(x.localService) || x.name.localeCompare(y.name));
-    const men = sorted.filter(x => genderOf(x) === 'male'), women = sorted.filter(x => genderOf(x) === 'female'), unknown = sorted.filter(x => !genderOf(x));
-    const map: Record<string, { voice?: SpeechSynthesisVoice; sure: boolean }> = {};
-    const seen = { male: 0, female: 0 };
-    Object.keys(VOICES).forEach(k => {
-      const g = VOICES[k].gender, known = g === 'male' ? men : women;
-      // no voice of that gender known? borrow from the unnamed ones: women from the odd positions, men from the even ones, so they still differ
-      const pool = known.length ? known : unknown.filter((_, i) => (g === 'female') === (i % 2 === 1));
-      const fallback = pool.length ? pool : (known.length ? known : sorted);
-      map[k] = { voice: fallback.length ? fallback[seen[g]++ % fallback.length] : undefined, sure: known.length > 0 };
-    });
-    voiceCache = { n: all.length, map };
+    const sorted = [...all].sort((x, y) => voiceScore(y) - voiceScore(x) || (x.voiceURI || x.name).localeCompare(y.voiceURI || y.name));   // same order on every load
+    const men = sorted.filter(x => genderOf(x) === 'male'), women = sorted.filter(x => genderOf(x) === 'female');
+    // best available accent among the SAME gender first; otherwise any English voice (pitch will do the rest)
+    voiceCache = { n: all.length, male: men[0] ?? sorted[0], female: women[0] ?? sorted[0], maleSure: men.length > 0, femaleSure: women.length > 0 };
   }
-  return voiceCache.map[who] ?? { sure: false };
+  return g === 'male' ? { voice: voiceCache.male, sure: voiceCache.maleSure } : { voice: voiceCache.female, sure: voiceCache.femaleSure };
 }
 const canSpeak = () => typeof window !== 'undefined' && 'speechSynthesis' in window;
 if (canSpeak()) { try { window.speechSynthesis.getVoices(); window.speechSynthesis.addEventListener?.('voiceschanged', () => { voiceCache = null; }); } catch { /* */ } }
 
-/** what the voice actually reads: fixes names and Hagrid's accent, keeps pauses sensible */
+/** what the voice actually reads: clear names, Hagrid's accent smoothed out, sensible pauses */
 const SAY: [RegExp, string][] = [
-  [/[’‘]/g, "'"],
-  [/\bHogwarts\b/gi, 'Hog warts'], [/\bHogsmeade\b/gi, 'Hogs meed'], [/\bHermione\b/gi, 'Her-my-oh-nee'], [/\bMcGonagall\b/gi, 'Mick-Gonnagal'],
+  [/[’‘`]/g, "'"],
+  [/\bMr\.?(?=\s)/g, 'Mister'], [/\bMrs\.?(?=\s)/g, 'Missus'],
+  [/\bHogwarts\b/gi, 'Hog warts'], [/\bHogsmeade\b/gi, 'Hogs meed'], [/\bHermione\b/gi, 'Her-my-oh-nee'], [/\bMcGonagall\b/gi, 'Mick-Gonnagull'],
   [/\bDumbledore\b/gi, 'Dumbledor'], [/\bOllivander\b/gi, 'Olivander'], [/\bGryffindor\b/gi, 'Griffin-dor'], [/\bSlytherin\b/gi, 'Slitherin'],
   [/\bQuidditch\b/gi, 'Kwidditch'], [/\bVoldemort\b/gi, 'Vol-de-mor'], [/\bWeasley\b/gi, 'Weezly'], [/\bDiagon\b/gi, 'Die-agon'], [/\bPatronus\b/gi, 'Pa-tro-nus'],
+  [/\bHedwig\b/gi, 'Hed wig'], [/\bSnitch\b/gi, 'Snitch'], [/\btreacle\b/gi, 'treecle'],
   [/\bFirs' years\b/gi, 'First years'], [/\bFirs'\b/gi, 'First'], [/\bKeeper o' Keys an' Grounds\b/gi, 'Keeper of Keys and Grounds'],
   [/\bYeh\b/gi, 'You'], [/\bfer\b/gi, 'for'], [/\bRigh'/gi, 'Right'], [/\bnex'/gi, 'next'], [/\bTol'/gi, 'Told'], [/\bdidn'(?!t)/gi, "didn't"], [/\ban'\b/gi, 'and'], [/\bo'\b/gi, 'of'],
-  [/\s*[…]+\s*/g, ', '], [/\.{2,}/g, ', '], [/\s*[—–]+\s*/g, ', '], [/,\s*,/g, ','], [/,\s*([.!?])/g, '$1'], [/\s+/g, ' '],
+  [/\s*[…]+\s*/g, ', '], [/\.{2,}/g, ', '], [/\s*[—–]+\s*/g, ', '], [/,\s*,/g, ','], [/,\s*([.!?])/g, '$1'], [/^[,\s]+/, ''], [/\s+/g, ' '],
 ];
 const spoken = (t: string) => SAY.reduce((a, [re, to]) => a.replace(re, to), t).trim();
+/** sentence by sentence (never more than ~150 characters per utterance), tiny pieces are glued to their neighbour */
+function chunks(text: string): string[] {
+  const parts = (text.match(/[^.!?]+[.!?]*/g) ?? [text]).map(x => x.trim()).filter(Boolean), out: string[] = [];
+  const push = (x: string) => { if (out.length && (out[out.length - 1].length < 22 || x.length < 14)) out[out.length - 1] += ' ' + x; else out.push(x); };
+  for (const p of parts) {
+    if (p.length <= 150) { push(p); continue; }
+    let cur = ''; for (const w of p.split(/(?<=,)\s+/)) { if ((cur + ' ' + w).length > 150 && cur) { push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; } if (cur) push(cur);
+  }
+  return out.length ? out : [text];
+}
+
+
+/* ---------- recorded voices (public/hogwarts/voices/*.mp3) ----------
+ * Every spoken line was recorded once with a natural British voice per character, so it sounds the SAME on every phone,
+ * and it plays through Web Audio together with the music: the phone's speech engine is not used (on Android it takes over the
+ * audio and pauses the music every time somebody speaks). If a clip is missing, the old text-to-speech is the fallback. */
+const lineKey = (who: string, text: string) => { let x = 5381; const k = `${who}|${text}`; for (let i = 0; i < k.length; i++) x = ((x * 33) ^ k.charCodeAt(i)) >>> 0; return x.toString(16).padStart(8, '0'); };
+const voiceUrl = (key: string) => `${(import.meta.env.BASE_URL || '/').replace(/\/?$/, '/')}hogwarts/voices/${key}.mp3`;
+const recCache = new Map<string, Promise<AudioBuffer | null>>();
+function recLoad(who: string, text: string): Promise<AudioBuffer | null> {
+  const key = lineKey(who, text); let p = recCache.get(key);
+  if (!p) {
+    p = fetch(voiceUrl(key)).then(r => (r.ok ? r.arrayBuffer() : Promise.reject())).then(b => new Promise<AudioBuffer>((res, rej) => getAudioCtx().decodeAudioData(b, res, rej))).catch(() => null);
+    recCache.set(key, p);
+  }
+  return p;
+}
+/** download + decode all the lines of the film in advance (about 0.5 MB) so no voice ever arrives late */
+export function hpPreloadVoices(lines: [string, string][]) { lines.forEach(([w, t]) => { if (VOICES[w]) void recLoad(w, t); }); }
+let recSrc: AudioBufferSourceNode | null = null;
 
 interface SayJob { who: string; text: string; holdMs: number; onStart?: () => void; onEnd?: () => void }
-let queue: SayJob[] = [], talking = false, gen = 0, keep: SpeechSynthesisUtterance | null = null;
+let queue: SayJob[] = [], talking = false, gen = 0, keep: SpeechSynthesisUtterance[] = [], cancelledAt = 0;
 function pump() {
   if (talking) return; const job = queue.shift(); if (!job) return;
   talking = true; const my = gen; let over = false, guard = 0;
-  const finish = () => { if (over) return; over = true; clearTimeout(guard); if (my !== gen) return; talking = false; keep = null; try { job.onEnd?.(); } catch { /* */ } window.setTimeout(() => { if (my === gen) pump(); }, 220); };
+  const finish = () => { if (over) return; over = true; clearTimeout(guard); if (my !== gen) return; talking = false; keep = []; try { job.onEnd?.(); } catch { /* */ } window.setTimeout(() => { if (my === gen) pump(); }, 200); };
   try { job.onStart?.(); } catch { /* */ }
   const v = VOICES[job.who];
-  if (!v || !on() || !canSpeak() || !job.text) { guard = window.setTimeout(finish, job.holdMs); return; }   // no voice (or sound off): just hold the subtitle
+  if (!v || !on() || !job.text) { guard = window.setTimeout(finish, job.holdMs); return; }   // no voice (or sound off): just hold the subtitle
+  // 1) the recorded line (waits at most 1.5 s for it, then falls back to the phone's own voice)
+  let tts = false; const useTts = () => { if (tts || over || my !== gen) return; tts = true; speakTts(); };
+  const speakTts = () => {
+  if (!canSpeak()) { guard = window.setTimeout(finish, job.holdMs); return; }
   try {
-    const syn = window.speechSynthesis, u = new SpeechSynthesisUtterance(spoken(job.text)), pick = voiceFor(job.who);
-    if (pick.voice) { u.voice = pick.voice; u.lang = pick.voice.lang; } else u.lang = 'en-GB';
-    // when the device can't tell us a voice's gender, pitch has to carry it
-    u.pitch = pick.sure ? v.pitch : v.gender === 'male' ? Math.min(v.pitch, 0.8) : Math.max(v.pitch, 1.3);
-    u.rate = v.rate; u.volume = 1;
-    u.onend = finish; u.onerror = finish; keep = u;                        // keep a reference, or Chrome may drop the "end" event
-    guard = window.setTimeout(() => { try { syn.cancel(); } catch { /* */ } finish(); }, 3500 + job.text.length * 140 / v.rate);   // safety net if the voice stalls
-    if (syn.paused) syn.resume();
-    syn.speak(u);
+    const syn = window.speechSynthesis, parts = chunks(spoken(job.text)), pick = voicePick(v.gender);
+    const pitch = Math.max(0.5, Math.min(1.6, pick.sure ? v.sure : v.alone));   // phone voices turn to mush outside this range
+    const speakPart = (i: number) => {
+      if (over || my !== gen) return;
+      if (i >= parts.length) { finish(); return; }
+      const u = new SpeechSynthesisUtterance(parts[i]);
+      if (pick.voice) { u.voice = pick.voice; u.lang = pick.voice.lang; } else u.lang = 'en-GB';
+      u.pitch = pitch; u.rate = v.rate; u.volume = 1;
+      let moved = false; const next = () => { if (moved) return; moved = true; clearTimeout(guard); speakPart(i + 1); };
+      u.onend = next; u.onerror = next; keep.push(u);                        // keep a reference, or Chrome may drop the "end" event
+      guard = window.setTimeout(() => { try { syn.cancel(); cancelledAt = Date.now(); } catch { /* */ } next(); }, 2500 + parts[i].length * 130 / v.rate);   // safety net if the voice stalls
+      if (syn.paused) syn.resume();
+      syn.speak(u);
+    };
+    // Chrome drops a line that is spoken the instant after cancel(): leave it a breath
+    const since = Date.now() - cancelledAt; if (since < 120) window.setTimeout(() => speakPart(0), 120 - since); else speakPart(0);
   } catch { guard = window.setTimeout(finish, job.holdMs); }
+  };
+  const wait = window.setTimeout(useTts, 1500);
+  recLoad(job.who, job.text).then(buf => {
+    clearTimeout(wait); if (tts || over || my !== gen) return;
+    if (!buf) { useTts(); return; }
+    try {
+      const c = getAudioCtx(), g = c.createGain(), src = c.createBufferSource(); g.gain.value = 1;
+      src.buffer = buf; src.connect(g).connect(c.destination); recSrc = src;
+      src.onended = () => { if (recSrc === src) recSrc = null; finish(); };
+      guard = window.setTimeout(finish, buf.duration * 1000 + 1500);   // safety net
+      src.start();
+    } catch { useTts(); }
+  });
 }
 /** queue one spoken line; onStart fires when its turn begins, onEnd when it has been said (holdMs = how long a silent line lasts) */
 export function hpSay(who: string, text: string, holdMs = 2600, onStart?: () => void, onEnd?: () => void) { queue.push({ who, text, holdMs, onStart, onEnd }); pump(); }
 export const hpSpeechBusy = () => talking || queue.length > 0;
 export function hpSpeak(who: string, text: string) { hpSay(who, text); }
-export function hpStopSpeak() { gen++; queue = []; talking = false; keep = null; try { if (canSpeak()) window.speechSynthesis.cancel(); } catch { /* */ } }
+export function hpStopSpeak() { gen++; queue = []; talking = false; keep = []; try { recSrc?.stop(); } catch { /* */ } recSrc = null; try { if (canSpeak()) { window.speechSynthesis.cancel(); cancelledAt = Date.now(); } } catch { /* */ } }
+/** wake the phone's speech engine with a silent word (call from a tap) so the very first line isn't late or swallowed */
+export function hpPrimeVoice() {
+  if (!canSpeak()) return;
+  try { const u = new SpeechSynthesisUtterance('.'); u.volume = 0; u.rate = 2; window.speechSynthesis.getVoices(); window.speechSynthesis.speak(u); } catch { /* */ }
+}
 
 export function stopHpAudio() {
   stopHpClip(900); stopHpScore(1.2); stopHpTheme(1.2); hpTrainSpeed(0); hpWind(0); hpHallOff(); hpStopSpeak();

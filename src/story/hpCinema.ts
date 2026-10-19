@@ -4,7 +4,7 @@ import { sfx } from '../audio/audio';
 import { setAmbientWorld } from '../audio/ambient';
 import { HP_THEME, hasHpTheme, playHpTheme, setHpThemeVolume } from '../audio/hpTheme';
 import { HP_CLIPS, playHpClip, stopHpClip } from '../audio/hpClips';   // HP-CLIP
-import { startHpScore, setHpScore as setHpScoreRaw, stopHpScore, hpWhistle, hpSteam, hpTrainSpeed, hpOwl, hpWind, hpSparkle, hpWandChoose, hpWhoosh, hpShopBell, hpPortal, hpHallOn, hpHallOff, hpCheer, hpSay, hpSpeechBusy, hpStopSpeak } from '../audio/hpAudio';
+import { startHpScore, setHpScore as setHpScoreRaw, stopHpScore, hpWhistle, hpSteam, hpTrainSpeed, hpOwl, hpWind, hpSparkle, hpWandChoose, hpWhoosh, hpShopBell, hpPortal, hpHallOn, hpHallOff, hpCheer, hpSay, hpSpeechBusy, hpStopSpeak, hpPrimeVoice, hpPreloadVoices, hpPreloadScore } from '../audio/hpAudio';
 
 /* ================= the opening film of the magic-school world =================
  * Chapter order, subtitles and sound cues. Where everybody stands and where the camera goes is in worlds/hpFilm.tsx (same chapter ids). */
@@ -98,7 +98,7 @@ async function drainSpeech() { const t0 = Date.now(); while (hpSpeechBusy() && !
 
 /** plays the whole film. Resolves when it has finished (or been skipped). */
 export async function runHpCinema() {
-  skipped = false; running = true; CINE.speaker = ''; hpStopSpeak();
+  skipped = false; running = true; CINE.speaker = ''; hpStopSpeak(); hpPrimeVoice(); hpPreloadScore(); hpPreloadVoices(CHAPTERS.flatMap(ch => ch.subs.map(([, w, t]) => [w, t] as [string, string])));
   set({ cine: true, cineText: '', cineWho: '', hpArea: CHAPTERS[0].area, cineCh: CHAPTERS[0].id });
   if (HP_CLIPS.potterAtOpening) clip(HP_CLIPS.potter.file, HP_CLIPS.potter.volume);   // HP-CLIP: first, so the old music starts silent
   if (hasHpTheme()) playHpTheme(HP_THEME.film, HP_THEME.volume); else startHpScore(0.3, 0.9);

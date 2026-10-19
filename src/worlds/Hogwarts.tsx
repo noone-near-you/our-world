@@ -1,4 +1,4 @@
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { get, set, useGame } from '../state/store';
@@ -354,11 +354,19 @@ function Pitch({ winter }: { winter: boolean }) {
   </>);
 }
 
+/** PERF: when a new area appears, compile its shaders in the background (parallel, non-blocking) instead of stalling the first frames */
+function WarmUp({ area }: { area: string }) {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => { const id = window.setTimeout(() => { try { void (gl as any).compileAsync?.(scene, camera); } catch { /* */ } }, 30); return () => clearTimeout(id); }, [area, gl, scene, camera]);
+  return null;
+}
+
 export function HogwartsSet() {
   const area = useGame(s => s.hpArea), winter = useGame(s => s.hpWinter), cine = useGame(s => s.cine), ch = useGame(s => s.cineCh);
   const explore = area === 'grounds' || area === 'hall' || area === 'platform' || area === 'pitch' || area === 'common' || area === 'chamber';
   return (<>
     <HpEnv />
+    <WarmUp area={area} />
     {area === 'kings' && <KingsSet />}
     {area === 'carriage' && <CarriageSet />}
     {area === 'journey' && <OutdoorScene scene={ch} />}

@@ -507,7 +507,7 @@ function Intro() {
           document.documentElement.requestFullscreen?.().then(() => (screen.orientation as any).lock?.('landscape')).catch(() => {});
           set({ soundOn: true, intro: 'welcome' });
           blip(440);
-          setTimeout(() => { setAmbientWorld('bedroom'); startAmbientIfNeeded(); }, 100);
+          setAmbientWorld('bedroom'); startAmbientIfNeeded();   // inside the tap: starts at once
         }}>Tap to begin</button>
         <button className="ghost" onClick={() => {
           set({ soundOn: false, intro: 'welcome' });

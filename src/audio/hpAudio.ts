@@ -1,6 +1,7 @@
 import { get } from '../state/store';
 import { getAudioCtx } from './audio';
 import { startCrowd, stopCrowd, crowdCheer } from './proposalAudio';
+import { stopHpTheme } from './hpTheme';
 
 /* ================= MAGIC-SCHOOL WORLD: audio =================
  * Everything is synthesized (no files needed): an original magical waltz (celesta, harp, strings, horns, timpani),
@@ -202,5 +203,5 @@ export function hpSpeak(who: string, text: string) {
 export function hpStopSpeak() { try { window.speechSynthesis?.cancel(); } catch { /* */ } }
 
 export function stopHpAudio() {
-  stopHpScore(1.2); hpTrainSpeed(0); hpWind(0); hpHallOff(); hpStopSpeak();
+  stopHpScore(1.2); stopHpTheme(1.2); hpTrainSpeed(0); hpWind(0); hpHallOff(); hpStopSpeak();
 }

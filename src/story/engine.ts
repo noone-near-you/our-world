@@ -231,6 +231,12 @@ export async function play(id: string): Promise<void> {
   if (my !== token) return;
   if (n.then) return play(n.then);
   set({ options: n.options ?? [] });
+  // in the secret worlds his last line doesn't hang there forever: after a few moments it fades into a quiet "….."
+  const wd = get().world;
+  if (!(n.options && n.options.length) && (wd === 'hogwarts' || wd === 'fountain') && get().line) {
+    const k = get().lineKey; await sleep(2600);
+    if (my === token && get().lineKey === k && get().line && !get().options.length) set({ line: '.....', kind: 'thought', lineKey: k + 1 });
+  }
 }
 
 /** Same-world pick (not bedroom) → "again?" dialogue → that world's replay node. */

@@ -2,13 +2,16 @@ import { get, set, type Game } from '../state/store';
 import { CINE } from '../worlds/anchors';
 import { sfx } from '../audio/audio';
 import { setAmbientWorld } from '../audio/ambient';
-import { startHpScore, setHpScore, stopHpScore, hpWhistle, hpSteam, hpTrainSpeed, hpOwl, hpWind, hpSparkle, hpWandChoose, hpWhoosh, hpShopBell, hpPortal, hpHallOn, hpHallOff, hpCheer, hpSpeak, hpStopSpeak } from '../audio/hpAudio';
+import { HP_THEME, hasHpTheme, playHpTheme, setHpThemeVolume } from '../audio/hpTheme';
+import { startHpScore, setHpScore as setHpScoreRaw, stopHpScore, hpWhistle, hpSteam, hpTrainSpeed, hpOwl, hpWind, hpSparkle, hpWandChoose, hpWhoosh, hpShopBell, hpPortal, hpHallOn, hpHallOff, hpCheer, hpSpeak, hpStopSpeak } from '../audio/hpAudio';
 
 /* ================= the opening film of the magic-school world =================
  * Chapter order, subtitles and sound cues. Where everybody stands and where the camera goes is in worlds/hpFilm.tsx (same chapter ids). */
 type Sub = [number, string, string];        // seconds, speaker ('him' | 'her' | npc id), line
 type Cue = [number, () => void];            // seconds, what happens
 interface Chapter { id: string; area: Game['hpArea']; sec: number; subs: Sub[]; cues?: Cue[]; cut?: boolean; mood?: number }
+/** the built-in score follows the mood of each chapter; your own theme (audio/hpTheme.ts) just plays */
+const setHpScore = (i: number, v = 0.9) => { if (!hasHpTheme()) setHpScoreRaw(i, v); };
 const flash = () => set({ flash: Date.now() });
 const NAME: Record<string, string> = { hagrid: 'Hagrid', ollivander: 'Mr Ollivander', dumbledore: 'Professor Dumbledore', mcgonagall: 'Professor McGonagall', snape: 'Professor Snape', harry: 'Harry', ron: 'Ron', hermione: 'Hermione', nick: 'Nearly Headless Nick' };
 
@@ -86,7 +89,7 @@ function say(who: string, text: string) {
 export async function runHpCinema() {
   skipped = false; running = true; CINE.speaker = '';
   set({ cine: true, cineText: '', cineWho: '', hpArea: CHAPTERS[0].area, cineCh: CHAPTERS[0].id });
-  startHpScore(0.3, 0.9);
+  if (hasHpTheme()) playHpTheme(HP_THEME.film, HP_THEME.volume); else startHpScore(0.3, 0.9);
   ticker = window.setInterval(() => hpTrainSpeed(Math.min(1, CINE.speed / 22)), 250);
   for (let i = 0; i < CHAPTERS.length && !skipped; i++) {
     const ch = CHAPTERS[i], first = i === 0;
@@ -106,7 +109,7 @@ export async function runHpCinema() {
   set({ fade: 1, cineText: '', cineWho: '' }); await new Promise<void>(r => setTimeout(r, 650));
   set({ cine: false, cineCh: '', hpArea: 'grounds', hedwigAt: Date.now(), busy: false });
   CINE.on = false; running = false; skipped = false;
-  setHpScore(0.22, 0.5);
+  if (hasHpTheme()) { if (HP_THEME.explore) playHpTheme(HP_THEME.explore, HP_THEME.exploreVolume); else setHpThemeVolume(HP_THEME.exploreVolume); } else setHpScoreRaw(0.22, 0.5);
   await new Promise<void>(r => setTimeout(r, 450)); set({ fade: 0 });
   void wasSkipped; void stopHpScore; void sfx; void setAmbientWorld;
 }

@@ -122,22 +122,40 @@ export const nodes: Record<string, Node> = {
   cute: { steps: ["Cute? …Say that again.", { sfx: 'shy' }, "I’m blushing. Don’t look at me."], then: 'where' },
 
   where: { route: g => g.tod === 'night' ? 'where_night' : undefined,
-    steps: ["Want to stay in bed with me?", "Or should we go somewhere else for a bit?"],
+    steps: ["Want to stay in bed with me?", "Or should we go somewhere else for a bit?",
+      { thought: "That little white feather on the bedside table… I keep looking at it." },
+      { thought: "And the rose beside the lamp. I never put it there." }],
     options: [ { label: "“Stay here… under the blanket with me.”", next: 'cuddle' },
       { label: "“I’m hungry… let’s cook something together.”", world: 'kitchen' },
       { label: "“Let’s go outside somewhere.”", next: 'out_ask' },
       { label: "“I feel sticky… shower with me?”", next: 'shower_plan' },
-      { label: "“Take me back to the bedroom.”", world: 'bedroom' } ] },
+      { label: "“Take me back to the bedroom.”", world: 'bedroom' },
+      { label: "“Wait… what’s with that feather and the rose?”", next: 'hint_secrets' } ] },
+
+  // ---- hints about the two little secrets hidden in the bedroom ----
+  hint_secrets: { steps: [
+    { sfx: 'heh' }, "You noticed too?",
+    "That white feather on the bedside table… it wasn’t there this morning.",
+    "It reminds me of owls. Platforms. A school hidden in the clouds.",
+    { thought: "Some feathers want to be tapped twice. Just saying." },
+    "And the rose by the lamp — a single red rose in a tiny glass vase.",
+    "I didn’t buy it. But it makes me think about one very important question I haven’t asked yet.",
+    { thought: "If a rose is sitting right there, someone should probably touch it." },
+    "Anyway. Maybe the room is trying to tell us something.",
+    { sfx: 'chuckle' }, "Curious little things, aren’t they?" ],
+    then: 'where' },
 
   where_night: { steps: [
     "It’s late…",
     "Outside can wait until tomorrow.",
-    "Want to stay in with me? Kitchen, shower… or just this bed." ],
+    "Want to stay in with me? Kitchen, shower… or just this bed.",
+    { thought: "The feather on the bedside table glows a little at night. Or maybe I’m imagining it." } ],
     options: [
       { label: "“Stay here under the blanket.”", next: 'cuddle' },
       { label: "“I’m hungry… kitchen?”", world: 'kitchen' },
       { label: "“Shower with me.”", next: 'shower_plan' },
-      { label: "“I still want to go outside.”", next: 'out_night' } ] },
+      { label: "“I still want to go outside.”", next: 'out_night' },
+      { label: "“Wait… what’s with that feather and the rose?”", next: 'hint_secrets' } ] },
 
   where2: { steps: ["Where to?"], options: [
     { label: "“The kitchen… I’m getting hungry.”", world: 'kitchen' },
@@ -485,7 +503,13 @@ export const nodes: Record<string, Node> = {
     { thought: "We sit close, adoring the beauty of her." } ], then: 'gd_view' },
   gd_view: { steps: [
     { sfx: 'breath' }, "You look even more gorgeous out here.",
-    "Like this garden grew you just for me." ],
+    "Like this garden grew you just for me.",
+    { thought: "Something small is shimmering in the grass over there…" },
+    "Do you know the old story about this place?",
+    "They say a tiny bird sometimes lands in the grass — a different colour every time. Touch it, and it can fulfil every wish.",
+    "And when the fireflies of this garden drift down and gather into a little glowing cluster…",
+    "every single light in it is a wish. You can pick one, if you want.",
+    { sfx: 'heh' }, "Probably just a story. But I’d believe it, with you here." ],
     options: [
       { label: "“You’re staring again.”", next: 'gd_v1' },
       { label: "“Come closer.”", next: 'gd_v2' },
@@ -1553,7 +1577,8 @@ nodes['hp_enter'] = { steps: [
   "Use the little bar at the bottom to jump between places. I’ll follow you anywhere." ], then: 'hp_idle' };
 nodes['hp_after'] = { steps: [
   "That… was the best day of my life. I mean it.",
-  "Use the little bar at the bottom to go anywhere — and look, the last icon is a broom. I’ll follow you into the sky." ], then: 'hp_idle' };
+  "Use the little bar at the bottom to go anywhere — and look, the last icon is a broom. I’ll follow you into the sky.",
+  { thought: "Hedwig dropped a little letter by her perch. Maybe tap it — she writes the loveliest things." } ], then: 'hp_idle' };
 nodes['hp_sky'] = { steps: [ "Hold on to the broom. The whole night sky is ours.", "If you get dizzy, just look at me instead of the ground." ], then: 'hp_idle' };
 nodes['hp_idle'] = { steps: [], options: [] };
 nodes['hp_grounds'] = { steps: [ "The lake, the castle on its cliff… every time, it takes my breath away.", "Hold on to your scarf. The wind out here has opinions." ], then: 'hp_idle' };

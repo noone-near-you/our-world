@@ -36,3 +36,16 @@ export const ceilingTex = () => make('ceiling', 1024, 512, x => {
 });
 export const starWindowTex = () => make('starwin', 128, 256, x => { const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#0a1440'); g.addColorStop(1, '#2a3a8a'); x.fillStyle = g; x.fillRect(0, 0, 128, 256); for (let i = 0; i < 70; i++) { x.fillStyle = `rgba(255,255,255,${0.4 + Math.random() * 0.6})`; x.fillRect(Math.random() * 128, Math.random() * 256, 1.4, 1.4); } x.fillStyle = 'rgba(255,255,240,.95)'; x.beginPath(); x.arc(86, 56, 16, 0, 6.3); x.fill(); });
 export const signTex = (text: string, bg = '#8a1a1a', fg = '#f4e6b8') => make(`sign:${text}:${bg}`, 256, 128, x => { x.fillStyle = bg; x.fillRect(0, 0, 256, 128); x.strokeStyle = fg; x.lineWidth = 6; x.strokeRect(8, 8, 240, 112); x.fillStyle = fg; x.font = 'bold 74px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 128, 68); });
+
+
+/** an enamel sign / banner: big serif line + optional small line, with a double border */
+export const boardTex = (line1: string, line2 = '', bg = '#10241c', fg = '#f1e4b4') => make(`board:${line1}:${line2}:${bg}`, 1024, 384, x => {
+  x.fillStyle = bg; x.fillRect(0, 0, 1024, 384);
+  const g = x.createLinearGradient(0, 0, 0, 384); g.addColorStop(0, 'rgba(255,255,255,.10)'); g.addColorStop(1, 'rgba(0,0,0,.25)'); x.fillStyle = g; x.fillRect(0, 0, 1024, 384);
+  x.strokeStyle = fg; x.lineWidth = 12; x.strokeRect(18, 18, 988, 348); x.lineWidth = 4; x.strokeRect(40, 40, 944, 304);
+  x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+  if (line2) { x.font = 'bold 150px Georgia, serif'; x.fillText(line1, 512, 160); x.font = 'italic 60px Georgia, serif'; x.fillText(line2, 512, 285); }
+  else { x.font = 'bold 190px Georgia, serif'; x.fillText(line1, 512, 195); }
+});
+/** a soft vertical sky gradient (top colour -> horizon colour) */
+export const skyGradTex = (top: string, mid: string, bot: string) => make(`skygrad:${top}:${mid}:${bot}`, 8, 256, x => { const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, top); g.addColorStop(0.55, mid); g.addColorStop(1, bot); x.fillStyle = g; x.fillRect(0, 0, 8, 256); });

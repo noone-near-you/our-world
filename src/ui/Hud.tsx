@@ -255,6 +255,14 @@ function WishFlash() {
   return f ? <div key={f} className="wishflash" /> : null;
 }
 
+/** the message from Hedwig's letter (tap the letter by the perch) */
+function LetterCard() {
+  const msg = useGame(g => g.letterMsg), key = useGame(g => g.letterKey), [open, setOpen] = useState(false);
+  useEffect(() => { if (!key) return; setOpen(true); const t = setTimeout(() => setOpen(false), 11000); return () => clearTimeout(t); }, [key]);
+  if (!open || !msg) return null;
+  return <div className="letter" key={key} onClick={() => setOpen(false)}><span className="seal">✉</span><p>{msg}</p><small>tap to close</small></div>;
+}
+
 /** the opening film of the magic-school world: black bars, subtitles, a small Skip button */
 function CineOverlay() {
   const cine = useGame(g => g.cine), who = useGame(g => g.cineWho), text = useGame(g => g.cineText), key = useGame(g => g.cineKey);
@@ -708,6 +716,7 @@ export function Hud() {
     <RingBox /><FlowerConfetti /><WishPicker /><CoinPrompt /><WishFlash />
     {showUi && !cine && <HogBar />}
     <CineOverlay />
+    {world === 'hogwarts' && !cine && <LetterCard />}
     {intro !== 'done' && <Intro />}
     <div className="fade" style={{ opacity: fade }} onClick={() => { if (fade > 0.5) set({ fade: 0 }); }} />
     {caption && <div className="caption" key={caption}><p>{caption}</p></div>}

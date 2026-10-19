@@ -1,15 +1,18 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import * as THREE from 'three';
-import { get, useGame } from '../state/store';
+import { get, set, useGame } from '../state/store';
+import { nextLetter } from '../story/hpLetters';
+import { sfx } from '../audio/audio';
 import { Sky } from './Proposal';
 import { rnd, pickOf, house, radialTex, stoneTex, brickTex, woodTex, grassTex, signTex } from './hpUtil';
 import { GreatHall, CommonRoom, Chamber } from './HogwartsInside';
 import { CINE } from './anchors';
 import { Npcs, Trolley, Wand, SparkBurst, BroomProp } from './hpNpc';
-import { KingsSet, CarriageSet, JourneySet, ShopSet } from './hpSets';
+import { KingsSet, CarriageSet, ShopSet } from './hpSets';
+import { OutdoorScene } from './hpRefScenes';
 import { CinemaDriver } from './hpFilm';
-import { hpOwl } from '../audio/hpAudio';
+import { hpOwl, hpSparkle } from '../audio/hpAudio';
 
 /* ================= HOGWARTS (fan-made, drawn entirely in code) =================
  * Six areas she can switch between with the bar at the bottom: grounds, great hall, platform, quidditch pitch, common room, chamber.
@@ -56,9 +59,9 @@ function HpEnv() {
   const lA = useRef<THREE.PointLight>(null!), lB = useRef<THREE.PointLight>(null!), tmp = useMemo(() => new THREE.Color(), []);
   useFrame((_, dt) => {
     const g = get(), a = g.hpArea, w = g.hpWinter, L = LOOK[a], k = 1 - Math.exp(-2.4 * dt);
-    if (CINE.look) { const c = CINE.look; hp.bg.copy(c.bg); hp.hemi.copy(c.hemi); hp.light = c.light; hp.near = c.near; hp.far = c.far; }   // the film grades the picture itself
+    if (CINE.look) { const c = CINE.look, kc = 1 - Math.exp(-3.2 * dt); hp.bg.lerp(c.bg, kc); hp.hemi.lerp(c.hemi, kc); hp.light += (c.light - hp.light) * kc; hp.near += (c.near - hp.near) * kc; hp.far += (c.far - hp.far) * kc; }   // the film grades the picture itself
     else { hp.bg.lerp(tmp.set(w && WINTER[a] ? WINTER[a] : L.bg), k); hp.hemi.lerp(tmp.set(L.hemi), k); hp.light += (L.light - hp.light) * k; hp.near += (L.near - hp.near) * k; hp.far += (L.far - hp.far) * k; }
-    const lt = LIGHTS[a];
+    const lt = CINE.lights ?? LIGHTS[a];
     for (const [ref, i] of [[lA, 0], [lB, 1]] as [MutableRefObject<THREE.PointLight>, number][]) {
       const l = ref.current, [c, p, inten] = lt[i]; if (!l) continue;
       l.color.lerp(tmp.set(c), k); l.position.x += (p[0] - l.position.x) * k; l.position.y += (p[1] - l.position.y) * k; l.position.z += (p[2] - l.position.z) * k; l.intensity += (inten - l.intensity) * k;
@@ -74,7 +77,7 @@ function HpEnv() {
 const PERCH = new THREE.Vector3(1.75, 0.95, 1.25);
 function Owl() {
   const at = useGame(s => s.hedwigAt);
-  const g = useRef<THREE.Group>(null!), wl = useRef<THREE.Group>(null!), wr = useRef<THREE.Group>(null!), head = useRef<THREE.Group>(null!), eyes = useRef<THREE.Group>(null!), letter = useRef<THREE.Mesh>(null!);
+  const g = useRef<THREE.Group>(null!), wl = useRef<THREE.Group>(null!), wr = useRef<THREE.Group>(null!), head = useRef<THREE.Group>(null!), eyes = useRef<THREE.Group>(null!), letter = useRef<THREE.Mesh>(null!), glow = useRef<THREE.Mesh>(null!);
   const t0 = useRef(-1), seen = useRef(at), landed = useRef(false), letterY = useRef(0);
   const S = useMemo(() => new THREE.Vector3(18, 10, -26), []), C1 = useMemo(() => new THREE.Vector3(11, 13, -9), []), C2 = useMemo(() => new THREE.Vector3(3, 6, 6), []);
   const p = useMemo(() => new THREE.Vector3(), []), q = useMemo(() => new THREE.Vector3(), []);
@@ -103,6 +106,7 @@ function Owl() {
       wl.current.rotation.z = -0.85 + ruffle * 0.5; wr.current.rotation.z = 0.85 - ruffle * 0.5;
       head.current.rotation.y = Math.sin(T * 0.6) * 0.9 + Math.sin(T * 0.23) * 0.5; head.current.rotation.z = Math.sin(T * 0.4) * 0.12;
       eyes.current.scale.y = (Math.sin(T * 1.1 + 2) > 0.985 || Math.sin(T * 0.7) > 0.992) ? 0.1 : 1;
+      if (glow.current) (glow.current.material as THREE.MeshBasicMaterial).opacity = letterY.current >= 0.95 ? 0.3 + 0.25 * Math.sin(T * 3) : 0;
       // the letter drops from her beak and flutters to the ground
       if (letter.current) { letterY.current = Math.min(1, letterY.current + dt * 0.7); const l = letterY.current; letter.current.visible = true; letter.current.position.set(0.05 * l, 0.06 - l * 1.05, 0.22 + l * 0.25 + Math.sin(T * 3) * 0.02 * (1 - l)); letter.current.rotation.set(0.3 + l * 1.2, 0, 0.2 + Math.sin(T * 2.4) * 0.3 * (1 - l)); }
     }
@@ -123,7 +127,11 @@ function Owl() {
       <group ref={wr} position={[-0.12, 0.05, 0]}><mesh position={[-0.2, 0, -0.03]} scale={[0.3, 0.025, 0.14]}><sphereGeometry args={[1, 10, 6]} /><meshStandardMaterial color={white} roughness={0.9} /></mesh></group>
       <mesh position={[0, -0.12, -0.22]} rotation={[0.5, 0, 0]} scale={[0.1, 0.02, 0.2]}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#e8e8ee" /></mesh>
       {[-1, 1].map(s => <mesh key={s} position={[s * 0.05, -0.27, 0.01]}><cylinderGeometry args={[0.01, 0.01, 0.1, 5]} /><meshStandardMaterial color="#c8a050" /></mesh>)}
-      <mesh ref={letter} position={[0, 0.06, 0.22]} visible={false}><boxGeometry args={[0.13, 0.015, 0.09]} /><meshStandardMaterial color="#f4ecd4" emissive="#ffeab0" emissiveIntensity={0.25} /></mesh>
+      <mesh ref={letter} position={[0, 0.06, 0.22]} visible={false}><boxGeometry args={[0.13, 0.015, 0.09]} /><meshStandardMaterial color="#f4ecd4" emissive="#ffeab0" emissiveIntensity={0.25} />
+        {/* a soft glow so it can be found, and a generous tap target: tap the letter → a little message */}
+        <mesh ref={glow} position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.7, 0.7]} /><meshBasicMaterial map={radialTex('rgba(255,236,170,1)')} transparent opacity={0.5} depthWrite={false} blending={THREE.AdditiveBlending} /></mesh>
+        <mesh onClick={e => { e.stopPropagation(); const g = get(); if (g.world !== 'hogwarts' || g.cine || letterY.current < 0.95) return; try { sfx('chime'); } catch { /* */ } hpSparkle(6); set({ letterMsg: nextLetter(), letterKey: g.letterKey + 1 }); }}><sphereGeometry args={[0.75, 8, 6]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
+      </mesh>
     </group>
   </>);
 }
@@ -181,7 +189,7 @@ function BroomFlyers({ n = 7, winter = false }: { n?: number; winter?: boolean }
 }
 
 /* ---------------- falling snow (winter) ---------------- */
-function Snowfall({ n = 480, box = [-16, 16, -22, 8, 10] as number[] }) {
+export function Snowfall({ n = 480, box = [-16, 16, -22, 8, 10] as number[] }) {
   const ref = useRef<THREE.InstancedMesh>(null!), dummy = useMemo(() => new THREE.Object3D(), []);
   const F = useMemo(() => Array.from({ length: n }, () => ({ x: rnd(box[0], box[1]), y: rnd(0, box[4]), z: rnd(box[2], box[3]), v: rnd(0.5, 1.1), ph: rnd(0, 6.3) })), [n, box]);
   useFrame(({ clock }, dt) => { dt = Math.min(dt, 0.05); const T = clock.elapsedTime; F.forEach((f, i) => { f.y -= f.v * dt; if (f.y < 0) { f.y = box[4]; f.x = rnd(box[0], box[1]); f.z = rnd(box[2], box[3]); } dummy.position.set(f.x + Math.sin(T * 0.8 + f.ph) * 0.35, f.y, f.z); dummy.scale.setScalar(0.03 + (i % 3) * 0.008); dummy.updateMatrix(); ref.current.setMatrixAt(i, dummy.matrix); }); ref.current.instanceMatrix.needsUpdate = true; });
@@ -353,7 +361,7 @@ export function HogwartsSet() {
     <HpEnv />
     {area === 'kings' && <KingsSet />}
     {area === 'carriage' && <CarriageSet />}
-    {area === 'journey' && <JourneySet />}
+    {area === 'journey' && <OutdoorScene scene={ch} />}
     {area === 'shop' && <ShopSet />}
     {(area === 'grounds' || area === 'sky') && <Grounds winter={winter} />}
     {area === 'hall' && <GreatHall winter={winter} />}

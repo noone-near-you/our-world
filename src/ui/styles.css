@@ -258,3 +258,11 @@ button:active:not(:disabled){background:rgba(224,168,107,.28)}button:disabled{op
 .cinesub b{display:block;font-size:.74rem;letter-spacing:.2em;text-transform:uppercase;color:#f2d98a;margin-bottom:.2rem;text-shadow:0 1px 6px #000}
 .cinesub p{margin:0;font-size:clamp(1rem,3.4vw,1.4rem);line-height:1.4;color:#fff;text-shadow:0 2px 10px #000,0 0 3px #000;font-style:italic}
 .cineskip{position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(11vh + 8px);z-index:32;background:rgba(0,0,0,.45);color:#f4ecd4;border:1px solid rgba(244,236,212,.35);border-radius:999px;padding:.35rem .8rem;font:inherit;font-size:.78rem;letter-spacing:.08em;cursor:pointer;backdrop-filter:blur(4px)}
+
+/* ---- Hedwig's letter message ---- */
+.letter{position:fixed;left:50%;top:34%;transform:translate(-50%,-50%) rotate(-1.2deg);z-index:35;width:min(84vw,380px);padding:1.5rem 1.4rem 1.1rem;text-align:center;color:#4a3320;
+  background:radial-gradient(120% 120% at 30% 20%,#fbf1d6,#ecd9a8 70%,#d9c08a);border-radius:6px;box-shadow:0 14px 40px rgba(0,0,0,.45),inset 0 0 30px rgba(120,80,30,.25);animation:letterIn .6s cubic-bezier(.2,.9,.3,1.2) both;cursor:pointer}
+.letter .seal{position:absolute;left:50%;top:-14px;transform:translateX(-50%);width:30px;height:30px;border-radius:50%;background:#9c1c26;color:#ffe9c8;display:grid;place-items:center;font-size:.9rem;box-shadow:0 3px 8px rgba(0,0,0,.4)}
+.letter p{margin:.35rem 0 .7rem;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:clamp(1rem,3.8vw,1.22rem);line-height:1.5}
+.letter small{opacity:.55;font-size:.68rem;letter-spacing:.12em;text-transform:uppercase}
+@keyframes letterIn{from{opacity:0;transform:translate(-50%,-40%) rotate(-6deg) scale(.85)}to{opacity:1;transform:translate(-50%,-50%) rotate(-1.2deg) scale(1)}}

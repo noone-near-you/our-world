@@ -18,11 +18,15 @@ export type CinePose = { x: number; y: number; z: number; yaw: number; pitch: nu
 const cp = (): CinePose => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, walk: false, sit: false, fly: false, talk: false, vis: true });
 export type NpcPose = { x: number; y: number; z: number; yaw: number; walk: boolean; vis: boolean; act: string; sit: boolean; sc: number };
 export type CineLook = { bg: THREE.Color; hemi: THREE.Color; light: number; near: number; far: number };
+export type CineLights = [string, [number, number, number], number][];
 export const CINE = {
   on: false,
   p: [cp(), cp()] as [CinePose, CinePose],
   cam: { pos: new THREE.Vector3(0, 2, 8), look: new THREE.Vector3(0, 1.5, 0), fov: 46 },
   look: null as CineLook | null,
+  lights: null as CineLights | null,   // the two scene lights (colour, position, strength) when the film sets its own
+  t: 0,            // seconds since the current chapter began
+  trainSpeed: 0, doorOpen: 0, flash: 0,   // used by the ported train / station scenes
   npc: {} as Record<string, NpcPose>,
   speaker: '',     // npc id (or 'him' / 'her') who is talking right now
   speed: 0,        // train speed (the carriage window scenery scrolls with it)
@@ -31,5 +35,3 @@ export const CINE = {
   trainX: 0,       // where the Hogwarts Express is (journey scene)   // flash: white screen flash 0..1; portal: shimmer on the brick wall; spark/wand: wand-shop effects
 };
 
-/** x of the middle of the great viaduct on the railway of the opening film (the station is at x = 0) */
-export const BM = 1180;

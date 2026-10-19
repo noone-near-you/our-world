@@ -2,7 +2,9 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect } from 'react';
 import * as THREE from 'three';
 import { get, useGame } from '../state/store';
-import { CINE, BM, type CinePose } from './anchors';
+import { CINE, type CinePose } from './anchors';
+import { kfc, type Row } from './hpRefTime';
+import { JV } from './hpRefScenes';
 import { setNpc } from './hpNpc';
 
 /* ================= the opening film of the magic-school world =================
@@ -42,53 +44,35 @@ function pairWalk(pts: Pts, d: number, gap = 0.95, lag = 0.15) {
 }
 function npcWalk(id: string, pts: Pts, d: number, extra: { sc?: number; act?: string } = {}) { const a = along(pts, d); setNpc(id, { x: a.x, z: a.z, yaw: a.yaw, walk: !a.end, ...extra }); return a; }
 
-/* ---------- the three outdoor train shots: camera keyframes copied one-to-one from the reference film ----------
- * Each row = [seconds, camX, camY, camZ, lookX, lookY, lookZ, fov], interpolated with the same Catmull-Rom curve.
- * They were authored in the reference's own coordinates, so each set is translated into this scene:
- *   leaving  – rows are absolute around the station; train position = reference train position − 14
- *   journey  – rows are relative to the train's nose (the train itself never moves in the reference, the world flows past)
- *   viaduct  – rows are absolute around the bridge centre, the castle lies far off to the left across the valley */
-type Row = number[];
-function kfc(rows: Row[], t: number): number[] {
-  const n = rows.length, out: number[] = [];
-  if (t <= rows[0][0]) return rows[0].slice(1);
-  if (t >= rows[n - 1][0]) return rows[n - 1].slice(1);
-  let i = 0; while (i < n - 2 && t > rows[i + 1][0]) i++;
-  const p0 = rows[Math.max(0, i - 1)], p1 = rows[i], p2 = rows[i + 1], p3 = rows[Math.min(n - 1, i + 2)];
-  const u = (t - p1[0]) / (p2[0] - p1[0]), u2 = u * u, u3 = u2 * u, dt1 = p2[0] - p1[0];
-  for (let k = 1; k < p1.length; k++) {
-    const m1 = (p2[k] - p0[k]) / Math.max(0.001, p2[0] - p0[0]) * dt1, m2 = (p3[k] - p1[k]) / Math.max(0.001, p3[0] - p1[0]) * dt1;
-    out.push((2 * u3 - 3 * u2 + 1) * p1[k] + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * p2[k] + (u3 - u2) * m2);
-  }
-  return out;
-}
-const LEAVE_ROWS: Row[] = [[0, 32, 1.5, 3.5, 42, 1.9, -8, 40], [4, 54, 3, 4, 72, 2.4, -8, 38], [8, 84, 6, 8, 112, 3, -8, 36], [13, 128, 15, 16, 172, 4, -8, 38], [18, 192, 28, 24, 250, 3, -8, 42], [26, 300, 46, 40, 372, 2, -8, 44]];
-const JOURNEY_ROWS: Row[] = [[0, 53, 2.2, 4, 42, 1.8, -8, 40], [5, 58, 2, 1, 46, 2, -8, 38], [9, 32, 2.4, 7, 34, 2, -8, 46], [12, 72, 2.6, -2, 46, 2, -8, 40], [18, 72, 4, -17, 44, 2.5, -8, 40], [21, 46, 17, 9, 40, 0, -8, 50], [26, 38, 26, 13, 36, 0, -8, 52], [30, 22, 10, 11, 40, 2, -8, 46]];
-const VIADUCT_ROWS: Row[] = [[0, -40, 3.5, 6, -58, 2.5, -26, 42], [6, -32, 6, 26, -44, 3, -36, 40], [14, -14, 28, 90, -4, 6, -130, 44], [24, 0, 62, 200, 0, 18, -330, 50], [34, 0, 100, 340, 0, 30, -520, 58]];
-const LEAVE_X = (t: number) => 5 * t + 0.3 * t * t;      // my train's x while it pulls out (reference: 14 + 5t + 0.3t², minus its 14 m head start)
-const JOURNEY_X0 = LEAVE_X(26);                             // = where the leaving shot ended
-/** outdoor colour grading over the three shots (90 s: morning → golden hour → dusk) */
-function outdoorLook(tg: number, near: number, far: number) {
-  const u = cl(tg / 90), k = u < 0.55 ? u / 0.55 : (u - 0.55) / 0.45;
-  fadeLook(u < 0.55 ? '#cfe2f0' : '#f2c690', u < 0.55 ? '#f2c690' : '#7a5f8a', '#fff0e0', '#ffc890', k, mix(2.1, 1.5, u), near, far);
-}
+/* ---------- the three outdoor train chapters: copied one-to-one from the reference film ----------
+ * camera keyframes (same Catmull-Rom curve), colour grading, lights, train motion, landscape — all in the reference's own coordinates. */
+const sst = (u: number) => { const k = cl(u); return k * k * (3 - 2 * k); };
+const L2: [string, [number, number, number], number][] = [['#ffb878', [0, 5, -3], 45], ['#9ab0ff', [0, 4, 4], 14]];
+function camRows(rows: Row[], t: number) { const v = kfc(rows, t); CINE.cam.pos.set(v[0], v[1], v[2]); CINE.cam.look.set(v[3], v[4], v[5]); CINE.cam.fov = v[6]; }
+function look(bg: string, hemi: string, light: number, near: number, far: number) { LK.bg.set(bg); LK.hemi.set(hemi); LK.light = light; LK.near = near; LK.far = far; CINE.look = LK; }
 function leaving(t: number) {
-  hide(); CINE.trainX = LEAVE_X(t); CINE.speed = 5 + 0.6 * t;
-  const v = kfc(LEAVE_ROWS, t); cam(v[0] - 53.4, v[1] + 0.9, v[2] + 7.9, v[3] - 53.4, v[4] + 0.9, v[5] + 7.9, v[6]);
-  outdoorLook(t, 120, 1400);
+  hide(); CINE.trainX = 14 + 5 * t + 0.3 * t * t; CINE.trainSpeed = 5 + 0.6 * t; CINE.speed = CINE.trainSpeed;
+  camRows([[0, 32, 1.5, 3.5, 42, 1.9, -8, 40], [4, 54, 3, 4, 72, 2.4, -8, 38], [8, 84, 6, 8, 112, 3, -8, 36], [13, 128, 15, 16, 172, 4, -8, 38], [18, 192, 28, 24, 250, 3, -8, 42], [26, 300, 46, 40, 372, 2, -8, 44]], t);
+  look('#f0b27a', '#ffe2b8', 2.5, 120, 900);
+  CINE.lights = [['#ffcf90', [CINE.cam.pos.x + 20, 40, 30], 520], ['#ffe8c8', [CINE.cam.pos.x, 8, 12], 80]];
 }
-function journeyRide(t: number) {
-  hide(); CINE.speed = 26; CINE.trainX = JOURNEY_X0 + 26 * t;
-  const v = kfc(JOURNEY_ROWS, t), tx = CINE.trainX - 39.3;
-  cam(tx + v[0], v[1] + 0.9, v[2] + 7.9, tx + v[3], v[4] + 0.9, v[5] + 7.9, v[6]);
-  outdoorLook(26 + t, 120, 1400);
+function journeyRide(t: number, dt: number) {
+  hide(); const b = t < 9 ? 0 : t < 11 ? sst((t - 9) / 2) : t < 19 ? 1 : t < 21 ? 1 + sst((t - 19) / 2) : 2;
+  JV.biome = b; JV.dist += 26 * dt; CINE.trainX = 0; CINE.trainSpeed = 26; CINE.speed = 26;
+  camRows([[0, 53, 2.2, 4, 42, 1.8, -8, 40], [5, 58, 2, 1, 46, 2, -8, 38], [9, 32, 2.4, 7, 34, 2, -8, 46], [12, 72, 2.6, -2, 46, 2, -8, 40], [18, 72, 4, -17, 44, 2.5, -8, 40], [21, 46, 17, 9, 40, 0, -8, 50], [26, 38, 26, 13, 36, 0, -8, 52], [30, 22, 10, 11, 40, 2, -8, 46]], t);
+  const k1 = Math.min(1, b), k2 = Math.max(0, b - 1);
+  look('#f4b07a', '#ffe0b8', 2.3 + 0.1 * k1 - 0.8 * k2, 200, 900);
+  LK.bg.set('#f4b07a').lerp(tc.set('#b9c9e2'), k1).lerp(tc.set('#141c40'), k2);
+  LK.hemi.set('#ffe0b8').lerp(tc.set('#e0ecff'), k1).lerp(tc.set('#7a8ccc'), k2);
+  CINE.lights = [[k2 > 0.5 ? '#a8b8ff' : '#ffd29a', [CINE.cam.pos.x + 10, 26, 12], 420], ['#ffe8c8', [CINE.cam.pos.x, 6, 8], 60]];
 }
 function viaduct(t: number) {
-  hide(); CINE.speed = 5.5;
-  const th = -0.4 + 5.5 * t / 140; CINE.trainX = BM + 140 * Math.sin(th);     // the reference train rides a curve; here it rides the straight bridge at the same pace
-  const v = kfc(VIADUCT_ROWS, t); cam(BM + v[0], v[1], v[2] + 20, BM + v[3], v[4], v[5] + 20, v[6]);
-  outdoorLook(56 + t, 380, 2600);
+  hide(); CINE.trainX = 5.5 * t; CINE.trainSpeed = 5.5; CINE.speed = 5.5;
+  camRows([[0, -40, 3.5, 6, -58, 2.5, -26, 42], [6, -32, 6, 26, -44, 3, -36, 40], [14, -14, 28, 90, -4, 6, -130, 44], [24, 0, 62, 200, 0, 18, -330, 50], [34, 0, 100, 340, 0, 30, -520, 58]], t);
+  look('#b58aa8', '#ffd6e0', 2.1, 380, 2600);
+  CINE.lights = [['#ffb878', [CINE.cam.pos.x, 90, CINE.cam.pos.z - 200], 600], ['#ffd0b0', [CINE.cam.pos.x, 30, CINE.cam.pos.z - 20], 140]];
 }
+void L2;
 
 /* ---------- broom flight ---------- */
 const FLY = new THREE.CatmullRomCurve3([[-3, 1.4, 8], [-2, 4, 0], [6, 9, -20], [16, 14, -42], [4, 21, -68], [-18, 30, -80], [-24, 20, -60], [-8, 9, -30], [0, 3.5, -13], [0, 0.78, -6]].map(p => new THREE.Vector3(p[0], p[1], p[2])), false, 'catmullrom', 0.5);
@@ -121,7 +105,7 @@ export function skyFree(T: number) {
 }
 
 /* ---------- the chapters ---------- */
-type Fn = (t: number) => void;
+type Fn = (t: number, dt: number) => void;
 const NPC_AREA: Record<string, (T: number) => void> = {
   grounds: T => { setNpc('hagrid', { x: -5.2, z: -3.4, yaw: 0.7, act: Math.sin(T * 0.4) > 0.7 ? 'wave' : '' }); setNpc('kid1', { x: 2.5 + Math.sin(T * 0.2) * 3, z: -4.5, yaw: Math.cos(T * 0.2) > 0 ? PI / 2 : -PI / 2, walk: true }); setNpc('mcgonagall', { x: 4.2, z: -6.2, yaw: -0.5 }); },
   hall: T => { setNpc('dumbledore', { x: -1.5, z: -4.5, yaw: 0.35 }); setNpc('mcgonagall', { x: 1.7, z: -6, yaw: -0.3 }); setNpc('nick', { x: 2.4, y: 1.15 + Math.sin(T) * 0.1, z: -2.6, yaw: -0.6 }); },
@@ -233,19 +217,25 @@ const CHOREO: Record<string, Fn> = {
 };
 /** the driver: runs inside the 3D scene every frame */
 export function CinemaDriver() {
-  const cine = useGame(g => g.cine);
-  useEffect(() => () => { CINE.on = false; CINE.look = null; CINE.speed = 0; for (const k in CINE.npc) CINE.npc[k].vis = false; }, []);
-  useFrame(() => {
+  useEffect(() => () => { CINE.on = false; CINE.look = null; CINE.lights = null; CINE.speed = 0; for (const k in CINE.npc) CINE.npc[k].vis = false; }, []);
+  const last = { ch: '' };
+  useFrame((_, dt) => {
+    dt = Math.min(dt, 0.05);
     const g = get();
     const on = g.world === 'hogwarts' && (g.cine || g.hpArea === 'sky');
     CINE.on = on; for (const k in CINE.npc) CINE.npc[k].vis = false;
     if (g.world !== 'hogwarts') return;
-    CINE.look = null; CINE.fx.spark = -1; CINE.fx.portal = 0;
-    if (g.cine) { const f = CHOREO[g.cineCh]; if (f) f((performance.now() - CINE.t0) / 1000); }
-    else if (g.hpArea === 'sky') skyFree(performance.now() / 1000);
-    else { CINE.speed = 0; NPC_AREA[g.hpArea]?.(performance.now() / 1000); }
+    CINE.look = null; CINE.lights = null; CINE.fx.spark = -1; CINE.fx.portal = 0;
+    if (g.cine) {
+      if (g.cineCh !== last.ch) { last.ch = g.cineCh; JV.dist = 0; JV.biome = 0; CINE.flash = 0; CINE.doorOpen = 0; CINE.trainX = 0; CINE.trainSpeed = 0; }
+      CINE.t = (performance.now() - CINE.t0) / 1000;
+      const f = CHOREO[g.cineCh]; if (f) f(CINE.t, dt);
+    } else {
+      last.ch = '';
+      if (g.hpArea === 'sky') skyFree(performance.now() / 1000);
+      else { CINE.speed = 0; NPC_AREA[g.hpArea]?.(performance.now() / 1000); }
+    }
     CINE.p[0].talk = CINE.speaker === 'him'; CINE.p[1].talk = CINE.speaker === 'her';
   });
-  void cine;
   return null;
 }

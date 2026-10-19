@@ -20,6 +20,7 @@ export interface Game {
   splash: boolean;              // trigger beach splash particles once
   disco: boolean;               // pool: disco lights on
   hpArea: 'grounds' | 'hall' | 'platform' | 'pitch' | 'common' | 'chamber' | 'sky' | 'kings' | 'carriage' | 'journey' | 'shop';   // secret magic-school world: which area she is in
+  letterMsg: string; letterKey: number;   // the letter Hedwig dropped: the message the player just opened
   cine: boolean;                     // secret magic-school world: the opening film is playing (no buttons, no speech bubbles)
   cineCh: string;                    // which chapter of the film is on screen
   cineWho: string; cineText: string; cineKey: number;   // film subtitles (who is speaking, what they say)
@@ -64,7 +65,7 @@ export const inFullscreen = () => {
   const touch = matchMedia('(pointer: coarse)').matches;
   return !touch && innerWidth === screen.width && innerHeight === screen.height;
 };
-let s: Game = { started: false, soundOn: false, title: '', line: '', kind: 'say', lineKey: 0, options: [], busy: false, tod: 'afternoon', gfHere: false, gfSeated: false, world: 'bedroom', fade: 0, lamp: true, pose: 'sit', sleepy: 0, scene: false, caption: '', outfit: 'casual', tone: 'soft', beachDone: false, steam: false, flowerInHair: false, showerOn: false, naked: false, splash: false, disco: false, hpArea: 'grounds', cine: false, cineCh: '', cineWho: '', cineText: '', cineKey: 0, hpWinter: false, hedwigAt: 0, wish: '', wishUi: '', wishLabel: '', coinAt: 0, wishFx: 0, flash: 0, ringBox: '', ringOpen: false, fireworks: false, confetti: 0, cheer: 0, rain: false, look: 'real', tint: '', bubbles: 0, ball: 0, petals: 0, clothSeed: Math.floor(Math.random() * 1e9), musicMuted: false, musicWanted: false, musicSlot: 0, musicWorld: 'bedroom', musicSlotByWorld: {}, musicPlaying: false, intro: inFullscreen() ? 'earphone' : 'start', paused: false, openSongPanel: false };
+let s: Game = { started: false, soundOn: false, title: '', line: '', kind: 'say', lineKey: 0, options: [], busy: false, tod: 'afternoon', gfHere: false, gfSeated: false, world: 'bedroom', fade: 0, lamp: true, pose: 'sit', sleepy: 0, scene: false, caption: '', outfit: 'casual', tone: 'soft', beachDone: false, steam: false, flowerInHair: false, showerOn: false, naked: false, splash: false, disco: false, hpArea: 'grounds', letterMsg: '', letterKey: 0, cine: false, cineCh: '', cineWho: '', cineText: '', cineKey: 0, hpWinter: false, hedwigAt: 0, wish: '', wishUi: '', wishLabel: '', coinAt: 0, wishFx: 0, flash: 0, ringBox: '', ringOpen: false, fireworks: false, confetti: 0, cheer: 0, rain: false, look: 'real', tint: '', bubbles: 0, ball: 0, petals: 0, clothSeed: Math.floor(Math.random() * 1e9), musicMuted: false, musicWanted: false, musicSlot: 0, musicWorld: 'bedroom', musicSlotByWorld: {}, musicPlaying: false, intro: inFullscreen() ? 'earphone' : 'start', paused: false, openSongPanel: false };
 const subs = new Set<() => void>();
 export const get = () => s;
 export const set = (p: Partial<Game>) => { s = { ...s, ...p }; subs.forEach(f => f()); };

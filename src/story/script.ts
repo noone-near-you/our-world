@@ -1300,7 +1300,7 @@ export const nodes: Record<string, Node> = {
       { label: "“Kiss me.”", next: 'sh_kiss' } ] },
   sh_talk: { steps: [
     { act: 'hug' }, { sfx: 'heh' },
-    "I want my hands on your ass…",
+    "I want my hands on your butt…",
     "pulling you against me so you can feel how hard I already am.",
     "And then lower…", "fingers between your thighs,",
     { sfx: 'heavy' },

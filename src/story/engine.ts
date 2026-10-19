@@ -457,7 +457,7 @@ export async function startHogwarts() {
   await sleep(900);
   stopMusic(); stopAllAmbient(); setSfxMuted(false);
   hpPreloadScore();   // the 4 MB of music downloads during the black caption screen
-  set({ caption: 'Let’s visit the world of Harry Potter' });
+  set({ caption: 'Let’s visit to Hogwarts.' });
   await sleep(4400);
   set({ caption: '' });
   await sleep(600);

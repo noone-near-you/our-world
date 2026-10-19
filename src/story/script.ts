@@ -115,13 +115,13 @@ export const nodes: Record<string, Node> = {
   okay: { steps: [{ sfx: 'agree' }, "…Okay. Your usual short reply.", "I know what that “okay” really means."], then: 'day' },
   kiss2: { steps: ["Again? Greedy.", { sfx: 'chuckle' }, "…I’m not complaining.", { act: 'kiss' }, { sfx: 'heh' }, "Okay. That one was for me."], then: 'day' },
 
-  day: { steps: ["With you, my day always become spicy.",{sfx: 'boylaugh'}, "How was your day?", { sfx: 'breath' }, "You look a little quiet.", "Everything okay?"],
+  day: { route: g => !g.flowerTold ? 'flower_story' : undefined, steps: ["With you, my day always become spicy.",{sfx: 'boylaugh'}, "How was your day?", { sfx: 'breath' }, "You look a little quiet.", "Everything okay?"],
     options: [ { label: "“A bit stressed… just need you.”", next: 'comfort' }, { label: "“It was okay. I kept thinking about tasting you.”", next: 'think_kiss' }, { label: "“I’m fine. You look cute today.”", next: 'cute' } ] },
   comfort: { steps: [{ sfx: 'heh' }, "Come here.", "Lie on me.", "You don’t have to carry it alone.", "I’m right here.", { act: 'hug' }, { sfx: 'uhh' }], then: 'where' },
   think_kiss: { steps: ["Oh, so we were thinking the same thing.", { sfx: 'heh' }, "Come here girl.", { act: 'kiss' }, "Better?"], then: 'where' },
   cute: { steps: ["Cute? …Say that again.", { sfx: 'shy' }, "I’m blushing. Don’t look at me."], then: 'where' },
 
-  where: { route: g => !g.flowerTold ? 'flower_story' : g.tod === 'night' ? 'where_night' : undefined,
+  where: { route: g => !g.flowerTold ? 'flower_story_w' : g.tod === 'night' ? 'where_night' : undefined,
     steps: ["Want to stay in bed with me?", "Or should we go somewhere else for a bit?",
       { thought: "A little white owl keeps passing that window. I swear it knows something." },
       { thought: "And the rose beside the lamp… it glows whenever you’re near." }],
@@ -155,11 +155,12 @@ export const nodes: Record<string, Node> = {
     "It waited, quietly, for a very long time.",
     "Then one day a girl walked into the room… and it opened. On its own. No reason, no reminder.",
     "The whole room turned to gold around it.", { sfx: 'breath' },
-    "I want to give you that flower, babe. A flower that blooms on its own by your grace, and shines like gold whenever you’re near.",
+    "I want to give you that flower, babe.",
+    "A flower that blooms on its own by your grace, and shines like gold whenever you’re near.",
     { thought: "Because that’s exactly what you do to everything around me." } ],
     options: [ { label: "“You’re making me blush…”", next: 'flower_blush' }, { label: "“Then it’s mine. Keep it glowing.”", next: 'flower_mine' } ] },
-  flower_blush: { steps: [{ sfx: 'shy' }, "Good. Stay blushing. It suits the gold."], then: 'where' },
-  flower_mine: { steps: [{ sfx: 'chuckle' }, "Always. As long as you keep walking into this room."], then: 'where' },
+  flower_blush: { steps: [{ sfx: 'shy' }, "Good. Stay blushing. It suits the gold."], then: 'day' },
+  flower_mine: { steps: [{ sfx: 'chuckle' }, "Always. As long as you keep walking into this room."], then: 'day' },
 
   // ---- the white owl that brings a Hogwarts letter to the window ----
   owl_letter: { steps: [
@@ -1648,3 +1649,8 @@ mk('pb2', ["And there’s light again.", "Shame. The dark was kind of nice."], [
   ["“I’ll turn it off again later.”", ["Promise?", "I’ll hold you to that."]],
   ["“Now I can see you.”", ["Careful. I’m not ready for that.", "…Okay, look. I’m smiling."]]]);
 export const lampPool = { off: ['pc1', 'pc2', 'pc3'], on: ['pb1', 'pb2'] };
+
+// the rose story normally plays at "how was your day?" (ends back there); if she reaches "where to?" without passing it, the same story ends at 'where'
+nodes['flower_story_w'] = { ...nodes['flower_story'], options: [ { label: "“You’re making me blush…”", next: 'flower_blush_w' }, { label: "“Then it’s mine. Keep it glowing.”", next: 'flower_mine_w' } ] };
+nodes['flower_blush_w'] = { ...nodes['flower_blush'], then: 'where' };
+nodes['flower_mine_w'] = { ...nodes['flower_mine'], then: 'where' };

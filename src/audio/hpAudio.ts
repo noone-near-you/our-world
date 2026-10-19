@@ -2,6 +2,7 @@ import { get } from '../state/store';
 import { getAudioCtx } from './audio';
 import { startCrowd, stopCrowd, crowdCheer } from './proposalAudio';
 import { stopHpTheme } from './hpTheme';
+import { stopHpClip, hpClipActive } from './hpClips';   // HP-CLIP
 
 /* ================= MAGIC-SCHOOL WORLD: audio =================
  * Everything is synthesized (no files needed): an original magical waltz (celesta, harp, strings, horns, timpani),
@@ -94,7 +95,7 @@ function scheduleBar(c: AudioContext, o: AudioNode, n: number, t: number) {
 }
 /** start (or retune) the film score. intensity: 0 soft … 1 big adventure */
 export function startHpScore(intensity = 0.35, volume = 0.9) {
-  mInt = intensity;
+  mInt = intensity; if (hpClipActive()) volume = 0.0001;   // a theme clip is playing: stay silent
   if (mTimer !== null) { if (mBus) { const c = getAudioCtx(); mBus.gain.cancelScheduledValues(c.currentTime); mBus.gain.linearRampToValueAtTime(volume, c.currentTime + 1.2); } return; }
   const c = getAudioCtx(), o = bus(c), m = c.createGain();
   m.gain.value = 0.0001; m.gain.linearRampToValueAtTime(volume, c.currentTime + 2.5); m.connect(o); if (verb) m.connect(verb); mBus = m;
@@ -102,7 +103,7 @@ export function startHpScore(intensity = 0.35, volume = 0.9) {
   const tick = () => { while (mNext < c.currentTime + 0.5) { if (on()) scheduleBar(c, m, mBar, mNext); mBar++; mNext += BEAT * 3; } };
   tick(); mTimer = window.setInterval(tick, 120);
 }
-export function setHpScore(intensity: number, volume = 0.9) { mInt = intensity; if (mBus) { const c = getAudioCtx(); mBus.gain.cancelScheduledValues(c.currentTime); mBus.gain.setValueAtTime(mBus.gain.value, c.currentTime); mBus.gain.linearRampToValueAtTime(volume, c.currentTime + 1.5); } }
+export function setHpScore(intensity: number, volume = 0.9) { mInt = intensity; if (hpClipActive()) volume = 0.0001; if (mBus) { const c = getAudioCtx(); mBus.gain.cancelScheduledValues(c.currentTime); mBus.gain.setValueAtTime(mBus.gain.value, c.currentTime); mBus.gain.linearRampToValueAtTime(volume, c.currentTime + 1.5); } }
 export function stopHpScore(fade = 1.8) {
   if (mTimer === null) return;
   clearInterval(mTimer); mTimer = null;
@@ -267,5 +268,5 @@ export function hpSpeak(who: string, text: string) { hpSay(who, text); }
 export function hpStopSpeak() { gen++; queue = []; talking = false; keep = null; try { if (canSpeak()) window.speechSynthesis.cancel(); } catch { /* */ } }
 
 export function stopHpAudio() {
-  stopHpScore(1.2); stopHpTheme(1.2); hpTrainSpeed(0); hpWind(0); hpHallOff(); hpStopSpeak();
+  stopHpClip(900); stopHpScore(1.2); stopHpTheme(1.2); hpTrainSpeed(0); hpWind(0); hpHallOff(); hpStopSpeak();
 }

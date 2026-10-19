@@ -92,6 +92,8 @@ const Bench = ({ c = '#8a6a4a' }: { c?: string }) => (<group position={[-0.15, 0
  *  and flies away again. The letter then lies there glowing; tapping it opens the Harry Potter world. */
 const LETTER_FLOOR = new THREE.Vector3(0.95, 0.045, 0.95);   // where the letter lands (on the rug, right in front of them) — tweak freely
 const OWL_HOVER = new THREE.Vector3(2.9, 2.45, -2.86);       // where the owl hovers (just outside the glass)
+/** how many seconds after the rose story (of them just being together, not busy) the owl shows up — raise it for a longer pause */
+const OWL_GAP_SEC = 50;
 const LETTER_START = new THREE.Vector3(OWL_HOVER.x, OWL_HOVER.y - 0.17, OWL_HOVER.z + 0.06);
 const OWL_FAR = new THREE.Vector3(3.55, 3.2, -2.86), OWL_AWAY = new THREE.Vector3(2.2, 3.3, -2.86);
 const letterTex = () => {
@@ -108,7 +110,7 @@ const letterTex = () => {
 function SecretOwl() {
   const owl = useRef<THREE.Group>(null!), wl = useRef<THREE.Group>(null!), wr = useRef<THREE.Group>(null!), letter = useRef<THREE.Group>(null!), glow = useRef<THREE.Mesh>(null!);
   const tex = useMemo(letterTex, []);
-  const S = useRef({ ph: 'wait' as 'wait' | 'in' | 'hover' | 'drop' | 'done', t0: -1, dur: 1, acc: 0, said: false, visits: 0 });
+  const S = useRef({ ph: 'wait' as 'wait' | 'in' | 'hover' | 'drop' | 'done', t0: -1, dur: 1, acc: 0, gap: 0, said: false, visits: 0 });
   const tmp = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ clock }, dt) => {
     const T = clock.elapsedTime, s = S.current, o = owl.current, L = letter.current; if (!o || !L) return;
@@ -117,8 +119,8 @@ function SecretOwl() {
     if (s.ph === 'wait') {
       o.visible = false; L.visible = false;
       const g = get(), idle = g.gfHere && g.gfSeated && g.pose === 'sit' && secretReady() && !g.paused;
-      if (idle) s.acc += dt;
-      if (s.acc > 25 && (g.flowerTold || s.acc > 240)) { s.ph = 'in'; s.t0 = T; s.dur = 3; sfx('chime'); }   // she has had her first chat with him (or been here a long time)
+      if (idle) { s.acc += dt; if (g.flowerTold) s.gap += dt; }   // gap: quiet time since the rose story, so the owl never lands right on top of it
+      if (s.gap > OWL_GAP_SEC || s.acc > 300) { s.ph = 'in'; s.t0 = T; s.dur = 3; sfx('chime'); }   // she has had her first chat with him (or been here a long time)
     } else if (s.ph === 'in') {   // a speck in the night sky grows into an owl as it flies up to the glass
       o.visible = true; L.visible = false; const e = 1 - Math.pow(1 - u, 2);
       o.position.lerpVectors(OWL_FAR, OWL_HOVER, e); o.position.y += Math.sin(u * 14) * 0.05 * (1 - u); o.position.x += Math.sin(u * 5) * 0.1 * (1 - u);

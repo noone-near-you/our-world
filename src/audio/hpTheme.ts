@@ -1,6 +1,7 @@
 import { get } from '../state/store';
 import { unlockAudio } from './audio';
 import { mediaUrl } from './media';
+import { hpClipActive } from './hpClips';
 
 /* =====================================================================================================
  *  YOUR OWN HARRY POTTER THEME  —  edit the three lines below
@@ -44,7 +45,7 @@ export function playHpTheme(file: string, volume = HP_THEME.volume) {
     if (!el) el = new Audio();
     el.loop = true; el.volume = 0; el.src = mediaUrl(file);
     void el.play().catch(() => { /* blocked until the next tap — harmless */ });
-    fadeTo(volume, 2200);
+    fadeTo(hpClipActive() ? 0 : volume, 2200);   // a short theme clip is playing: stay silent until it ends
   } catch { /* no audio on this device */ }
 }
 export function setHpThemeVolume(v: number, ms = 1500) { fadeTo(v, ms); }

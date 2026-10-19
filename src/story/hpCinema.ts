@@ -3,6 +3,7 @@ import { CINE } from '../worlds/anchors';
 import { sfx } from '../audio/audio';
 import { setAmbientWorld } from '../audio/ambient';
 import { HP_THEME, hasHpTheme, playHpTheme, setHpThemeVolume } from '../audio/hpTheme';
+import { HP_CLIPS, playHpClip, stopHpClip } from '../audio/hpClips';   // HP-CLIP
 import { startHpScore, setHpScore as setHpScoreRaw, stopHpScore, hpWhistle, hpSteam, hpTrainSpeed, hpOwl, hpWind, hpSparkle, hpWandChoose, hpWhoosh, hpShopBell, hpPortal, hpHallOn, hpHallOff, hpCheer, hpSay, hpSpeechBusy, hpStopSpeak } from '../audio/hpAudio';
 
 /* ================= the opening film of the magic-school world =================
@@ -11,7 +12,14 @@ type Sub = [number, string, string];        // seconds, speaker ('him' | 'her' |
 type Cue = [number, () => void];            // seconds, what happens
 interface Chapter { id: string; area: Game['hpArea']; sec: number; subs: Sub[]; cues?: Cue[]; cut?: boolean; mood?: number }
 /** the built-in score follows the mood of each chapter; your own theme (audio/hpTheme.ts) just plays */
-const setHpScore = (i: number, v = 0.9) => { if (!hasHpTheme()) setHpScoreRaw(i, v); };
+const setHpScore = (i: number, v = 0.9) => { curMood = i; if (!hasHpTheme()) setHpScoreRaw(i, v); };
+/** HP-CLIP: play a short theme clip and tone the background score down while it sounds */
+let curMood = 0.3;
+const clip = (file: string, vol: number, loop = false) => { clipDuck(); playHpClip(file, vol, {
+  loop,
+  onEnd: () => { if (!running) return; if (hasHpTheme()) setHpThemeVolume(HP_THEME.volume, 1200); else setHpScoreRaw(curMood, 0.9); },
+}); };
+const clipDuck = () => { if (hasHpTheme()) setHpThemeVolume(0, 300); else setHpScoreRaw(curMood, 0.0001); };
 const flash = () => set({ flash: Date.now() });
 const NAME: Record<string, string> = { hagrid: 'Hagrid', ollivander: 'Mr Ollivander', dumbledore: 'Professor Dumbledore', mcgonagall: 'Professor McGonagall', snape: 'Professor Snape', harry: 'Harry', ron: 'Ron', hermione: 'Hermione', nick: 'Nearly Headless Nick' };
 
@@ -35,7 +43,8 @@ const CHAPTERS: Chapter[] = [
     cues: [[20, () => hpWind(0.4)]] },
   { id: 'viaduct', area: 'journey', sec: 34, cut: true, mood: 1, subs: [
     [3.0, 'him', 'We’re riding on top of the sky…'], [13.0, 'her', 'Look how far down the valley goes.'], [27.0, 'her', 'And there — across the lake. Hogwarts.'] ],
-    cues: [[1, () => hpWhistle(true)], [6, () => hpWind(0.6)], [26.5, () => hpSparkle(8)]] },
+    cues: [[1, () => hpWhistle(true)], [6, () => hpWind(0.6)], [26.5, () => hpSparkle(8)],
+      ...(HP_CLIPS.potterAtTrain ? [[HP_CLIPS.trainStartSec, () => clip(HP_CLIPS.potter.file, HP_CLIPS.potter.volume)] as Cue] : [])] },   // HP-CLIP: 18 s over the zoomed-out train
   { id: 'arrive', area: 'platform', sec: 16, cut: true, mood: 0.35, subs: [
     [2.0, 'hagrid', 'Firs’ years! Firs’ years over here!'], [6.0, 'him', 'That voice… is that —'],
     [7.8, 'hagrid', 'Hagrid’s the name. Keeper o’ Keys an’ Grounds. Yeh two must be the ones I was sent fer.'], [11.8, 'her', 'We’re so happy to meet you, Hagrid.'],
@@ -46,10 +55,10 @@ const CHAPTERS: Chapter[] = [
     [8.4, 'ollivander', 'Try this one. Holly and phoenix feather. Give it a wave.'], [12.4, 'ollivander', 'Curious… very curious. It seems it has chosen you.'],
     [16.0, 'ollivander', 'And for you, my dear… willow and unicorn hair.'], [21.0, 'her', 'It’s warm. It feels… alive.'], [23.0, 'ollivander', 'Splendid. Be good to each other — wands and wizards alike.'], [26.0, 'hagrid', 'Brooms nex’! The castle’s a fair way off.'] ],
     cues: [[0.5, () => hpShopBell()], [11.9, () => { hpWandChoose(); flash(); }], [19.9, () => { hpWandChoose(); flash(); }]] },
-  { id: 'fly', area: 'sky', sec: 24, cut: true, mood: 1, subs: [
-    [1.5, 'him', 'I’m flying! Are you seeing this?!'], [5.5, 'her', 'Don’t look down! …Okay, look down. It’s gorgeous.'],
-    [10.5, 'him', 'The whole lake is glowing!'], [14.5, 'her', 'Race you to the castle!'], [19.5, 'him', 'Easy on the landing…'] ],
-    cues: [[0.2, () => { hpWind(0.8); hpWhoosh(); }], [6.5, () => hpOwl('screech')], [14.5, () => hpWhoosh()], [21, () => hpWind(0.2)]] },
+  { id: 'fly', area: 'sky', sec: 17, cut: true, mood: 1, subs: [   // HP-CLIP: 17 s long = the length of hedwigs_theme.mp3
+    [1.0, 'him', 'I’m flying! Are you seeing this?!'], [4.0, 'her', 'Don’t look down! …Okay, look down. It’s gorgeous.'],
+    [7.4, 'him', 'The whole lake is glowing!'], [10.4, 'her', 'Race you to the castle!'], [13.8, 'him', 'Easy on the landing…'] ],
+    cues: [[0.0, () => { clip(HP_CLIPS.hedwig.file, HP_CLIPS.hedwig.volume); hpWind(0.8); hpWhoosh(); }], [4.6, () => hpOwl('screech')], [10.4, () => hpWhoosh()], [15, () => hpWind(0.2)]] },
   { id: 'grounds', area: 'grounds', sec: 18, cut: true, mood: 0.45, subs: [
     [1.5, 'mcgonagall', 'Ah, there you are. We have been expecting you.'], [5.0, 'mcgonagall', 'Welcome to Hogwarts. The feast is about to begin.'],
     [9.4, 'hagrid', 'Tol’ yeh, didn’ I? Best school in the world.'], [12.6, 'him', 'Hedwig! You found us!'], [15.4, 'her', 'Let’s go in.'] ],
@@ -66,7 +75,7 @@ const CHAPTERS: Chapter[] = [
     [1.0, 'hermione', 'Oh, you must be the new ones. The fire’s lit — sit anywhere.'], [4.8, 'ron', 'Don’t let Hermione quiz you on spells. She never stops.'],
     [8.0, 'hermione', 'I do not… well. Maybe a little.'], [10.8, 'him', 'Honestly? This might be the comfiest place in the world.'] ] },
   { id: 'chamber', area: 'chamber', sec: 10, cut: true, mood: 0.25, subs: [
-    [1.2, 'snape', 'Wandering the dungeons… after dark?'], [3.8, 'her', 'We were only exploring.'], [5.8, 'snape', 'Hmph. Mind the dripping. And the snake.'], [8.0, 'him', '…Snake?!'] ] },
+    [1.2, 'snape', 'Wandering the dungeons… after dark?'], [3.8, 'her', 'We were only exploring.'], [5.8, 'snape', 'Mind the dripping. And the snake.'], [8.0, 'him', '…Snake?!'] ] },
 ];
 
 let skipped = false, timers: number[] = [], ticker: number | null = null, running = false;
@@ -91,6 +100,7 @@ async function drainSpeech() { const t0 = Date.now(); while (hpSpeechBusy() && !
 export async function runHpCinema() {
   skipped = false; running = true; CINE.speaker = ''; hpStopSpeak();
   set({ cine: true, cineText: '', cineWho: '', hpArea: CHAPTERS[0].area, cineCh: CHAPTERS[0].id });
+  if (HP_CLIPS.potterAtOpening) clip(HP_CLIPS.potter.file, HP_CLIPS.potter.volume);   // HP-CLIP: first, so the old music starts silent
   if (hasHpTheme()) playHpTheme(HP_THEME.film, HP_THEME.volume); else startHpScore(0.3, 0.9);
   ticker = window.setInterval(() => hpTrainSpeed(Math.min(1, CINE.speed / 22)), 250);
   for (let i = 0; i < CHAPTERS.length && !skipped; i++) {
@@ -107,6 +117,7 @@ export async function runHpCinema() {
     clearTimers();
   }
   clearTimers(); if (ticker !== null) { clearInterval(ticker); ticker = null; }
+  stopHpClip(900);   // HP-CLIP
   hpTrainSpeed(0); hpWind(0); hpHallOff(); hpStopSpeak(); CINE.speaker = ''; CINE.speed = 0;
   const wasSkipped = skipped;
   set({ fade: 1, cineText: '', cineWho: '' }); await new Promise<void>(r => setTimeout(r, 650));

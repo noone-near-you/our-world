@@ -7,6 +7,9 @@ import { pauseMusic, resumeMusic, stopMusic, playSlot, WORLD_SONGS } from '../au
 import { BODY, FX } from '../worlds/anchors';
 import { runHpCinema } from './hpCinema';
 import { stopHpAudio } from '../audio/hpAudio';
+import { HP_CLIPS, playHpClip, stopHpClip } from '../audio/hpClips';
+import { setHpScore } from '../audio/hpAudio';
+import { HP_THEME, hasHpTheme, setHpThemeVolume } from '../audio/hpTheme';   // HP-CLIP
 import { startProposalMusic, startCrowd, crowdCheer, crowdAww, fireworkSfx, endProposalAudio, startFountainAudio, setFountainTheme } from '../audio/proposalAudio';
 export { startAmbientIfNeeded };
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -476,6 +479,17 @@ export async function goHpArea(area: Game['hpArea']) {
   set({ options: [], line: '', fade: 1, busy: true });
   await sleep(450);
   set({ hpArea: area, hedwigAt: Date.now() });
+  // HP-CLIP: the broom area plays hedwigs_theme.mp3 on a loop (one lap of the flight = 17 s = the clip); any other area stops it
+  if (area === 'sky') {
+    pauseMusic(); if (hasHpTheme()) setHpThemeVolume(0, 300);
+    playHpClip(HP_CLIPS.hedwig.file, HP_CLIPS.hedwig.volume, { loop: true, onEnd: () => {   // clip over (file missing, or she left the broom): the usual music comes back
+      if (get().world !== 'hogwarts') return;
+      if (hasHpTheme()) setHpThemeVolume(HP_THEME.exploreVolume, 1200); else setHpScore(0.22, 0.5);
+      if (get().musicWanted) resumeMusic();
+    } });
+    setHpScore(0.22, 0.5);   // (silent while the clip is active)
+  }
+  else stopHpClip(500);
   await sleep(550);
   set({ fade: 0, busy: false });
   await sleep(350);

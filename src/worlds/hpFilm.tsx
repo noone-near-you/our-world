@@ -100,7 +100,7 @@ function flight(curve: THREE.CatmullRomCurve3, u: number, camMode: number, bank 
   cam(mix(a.x, b.x, k), mix(a.y, b.y, k), mix(a.z, b.z, k), mid.x + fx * ahead, mid.y + 0.4, mid.z + fz * ahead, 50);
 }
 export function skyFree(T: number) {
-  const u = (T * 0.045) % 1, cm = (T / 14) % 3;   // a new camera angle every ~14 s: chase → side → wide → chase…
+  const u = (T / 17) % 1, cm = (T / (17 / 3)) % 3;   // HP-CLIP: one lap = 17 s (the Hedwig theme loops with it); a new camera angle every ~5.7 s
   flight(LOOP, u, cm, 0.8, 3);
 }
 
@@ -172,9 +172,9 @@ const CHOREO: Record<string, Fn> = {
   },
   /* 8. on brooms over the lake to the castle */
   fly: t => {
-    CINE.look = null; const u = smooth(0, 24, t) * 0.9999;
-    flight(FLY, u, cl(t / 6, 0, 3.0));
-    if (t > 22) CINE.cam.fov = 50;
+    CINE.look = null; const u = smooth(0, 17, t) * 0.9999;   // HP-CLIP: the whole flight lasts 17 s (the Hedwig theme)
+    flight(FLY, u, cl(t / 4.25, 0, 3.0));
+    if (t > 15.5) CINE.cam.fov = 50;
   },
   /* 9. the grounds: McGonagall, Hagrid, a flurry of students, Hedwig */
   grounds: t => {
@@ -232,7 +232,7 @@ export function CinemaDriver() {
       const f = CHOREO[g.cineCh]; if (f) f(CINE.t, dt);
     } else {
       last.ch = '';
-      if (g.hpArea === 'sky') skyFree(performance.now() / 1000);
+      if (g.hpArea === 'sky') skyFree(Math.max(0, Date.now() - g.hedwigAt) / 1000);   // seconds since they got on the broom
       else { CINE.speed = 0; NPC_AREA[g.hpArea]?.(performance.now() / 1000); }
     }
     CINE.p[0].talk = CINE.speaker === 'him'; CINE.p[1].talk = CINE.speaker === 'her';

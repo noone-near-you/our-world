@@ -7,6 +7,7 @@ import { unlockAudio, blip, sfx } from '../audio/audio';
 import { setMusicMuted, chooseSong, isMusicMuted, playSoftMusic, getSongsFor, getSongName, stopMusic } from '../audio/music';
 import { startAmbientIfNeeded, setAmbientWorld, setShowerWater } from '../audio/ambient';
 import { anch } from '../worlds/anchors';
+import { freezeAll, unfreezeAll, realSetTimeout, realClearTimeout } from '../freeze';
 
 function useStream(text: string, key: number): [number, () => void] {
   const [n, setN] = useState(0);
@@ -44,8 +45,8 @@ function ExitGuard() {
     const push = () => { try { history.pushState({ app: 1 }, '', location.href); } catch { /* */ } };
     push();
     push();
-    const onPop = () => { push(); setAsk(true); set({ paused: true }); };
-    const onFs = () => { if (!document.fullscreenElement) { setAsk(true); set({ paused: true }); } };
+    const onPop = () => { push(); freezeAll(); setAsk(true); set({ paused: true }); };
+    const onFs = () => { if (!document.fullscreenElement) { freezeAll(); setAsk(true); set({ paused: true }); } };
     window.addEventListener('popstate', onPop);
     document.addEventListener('fullscreenchange', onFs);
     return () => {
@@ -61,12 +62,13 @@ function ExitGuard() {
       setCount(null);
       setAsk(false);
       set({ paused: false });
+      unfreezeAll();
       document.documentElement.requestFullscreen?.().catch(() => {});
       try { history.pushState({ app: 1 }, '', location.href); } catch { /* */ }
       return;
     }
-    const t = setTimeout(() => setCount(c => (c == null ? null : c - 1)), 1000);
-    return () => clearTimeout(t);
+    const t = realSetTimeout(() => setCount(c => (c == null ? null : c - 1)), 1000);   // real timer: the game is frozen
+    return () => realClearTimeout(t);
   }, [count]);
 
   if (!ask && count === null) return null;
@@ -96,7 +98,7 @@ function ExitGuard() {
             if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
             window.open('', '_self');
             window.close();
-            setTimeout(() => { location.href = 'about:blank'; }, 150);
+            realSetTimeout(() => { location.href = 'about:blank'; }, 150);
           }}>Yes, exit</button>
         </div>
       </div>

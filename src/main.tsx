@@ -1,3 +1,4 @@
+import './freeze';   // must stay first: makes the whole game pausable (back button)
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './ui/styles.css';

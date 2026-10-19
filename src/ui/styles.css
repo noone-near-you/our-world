@@ -284,3 +284,6 @@ body.hp-bar .bub.her{right:calc(max(12px,env(safe-area-inset-right)) + 70px)}
 }
 /* keep the canvas on its own GPU layer, never re-laid-out by the HUD above it */
 .bedroom canvas { touch-action: none; transform: translateZ(0); }
+
+/* back button: freeze every CSS animation/transition (except the exit dialog itself) */
+html[data-frozen] *:not(.exit-overlay):not(.exit-overlay *){animation-play-state:paused !important}

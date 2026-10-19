@@ -11,8 +11,8 @@ import { unlockAudio } from './audio';
  *  Set an `at…` flag to false to switch that spot off. Missing file = silently nothing happens.
  * ===================================================================================================== */
 export const HP_CLIPS = {
-  hedwig: { file: 'music/hogwarts/hedwigs_theme.mp3', volume: 0.9, seconds: 17 },
-  potter: { file: 'music/hogwarts/harry_potter_theme.mp3', volume: 0.9, seconds: 18 },
+  hedwig: { file: 'hogwarts/hedwigs_theme.mp3', volume: 0.9, seconds: 17 },
+  potter: { file: 'hogwarts/harry_potter_theme.mp3', volume: 0.9, seconds: 18 },
   potterAtOpening: true,    // the film's first shot (King's Cross), straight after the black screen
   potterAtTrain: true,      // the very zoomed-out train / viaduct shot just before arriving at Hogwarts station
   trainStartSec: 16,        // seconds into the viaduct chapter (34 s long) when the 18 s theme starts → it ends with the chapter

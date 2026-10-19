@@ -231,12 +231,33 @@ export async function play(id: string): Promise<void> {
   if (my !== token) return;
   if (n.then) return play(n.then);
   set({ options: n.options ?? [] });
-  // in the secret worlds his last line doesn't hang there forever: after a few moments it fades into a quiet "….."
+  // in the secret worlds his last line doesn't hang there forever: after a few moments it fades into a quiet "....."
+  // (his buttons, e.g. "Take me home", stay where they are)
   const wd = get().world;
-  if (!(n.options && n.options.length) && (wd === 'hogwarts' || wd === 'fountain') && get().line) {
-    const k = get().lineKey; await sleep(2600);
-    if (my === token && get().lineKey === k && get().line && !get().options.length) set({ line: '.....', kind: 'thought', lineKey: k + 1 });
+  if ((wd === 'hogwarts' || wd === 'fountain') && get().line && get().line !== '.....') {
+    const k = get().lineKey; await sleep(2800);
+    if (my === token && get().lineKey === k && get().line) set({ line: '.....', kind: 'thought', lineKey: k + 1 });
   }
+}
+
+/** the garden's little hints about the secret: shown once per appearance, only when he isn't in the middle of talking */
+const HINTS = {
+  bird: [
+    "Look… a tiny bird just landed in the grass. They say one touch from it can fulfil every wish.",
+    "Do you know there’s a bird that can grant any wish with just a touch? I think that’s it, right there.",
+  ],
+  flies: [
+    "The fireflies are drifting down… they’re gathering into a little cluster. Every light in it is a wish. Pick one, if you want.",
+    "Look at the fireflies gathering together. They say that cluster is made of wishes — you only have to touch it.",
+  ],
+};
+let hintAt = 0;
+export function secretHint(kind: 'bird' | 'flies') {
+  const g = get(); if (g.world !== 'garden' || g.busy || g.scene || g.line || g.options.length || g.paused || Date.now() - hintAt < 25000) return;
+  hintAt = Date.now();
+  const pool = HINTS[kind], line = pool[Math.floor(Math.random() * pool.length)], key = g.lineKey + 1;
+  set({ line, kind: 'thought', lineKey: key });
+  window.setTimeout(() => { if (get().lineKey === key && get().line === line) set({ line: '' }); }, 6500);
 }
 
 /** Same-world pick (not bedroom) → "again?" dialogue → that world's replay node. */

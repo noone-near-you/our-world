@@ -3,7 +3,7 @@ import { CINE } from '../worlds/anchors';
 import { sfx } from '../audio/audio';
 import { setAmbientWorld } from '../audio/ambient';
 import { HP_THEME, hasHpTheme, playHpTheme, setHpThemeVolume } from '../audio/hpTheme';
-import { startHpScore, setHpScore as setHpScoreRaw, stopHpScore, hpWhistle, hpSteam, hpTrainSpeed, hpOwl, hpWind, hpSparkle, hpWandChoose, hpWhoosh, hpShopBell, hpPortal, hpHallOn, hpHallOff, hpCheer, hpSpeak, hpStopSpeak } from '../audio/hpAudio';
+import { startHpScore, setHpScore as setHpScoreRaw, stopHpScore, hpWhistle, hpSteam, hpTrainSpeed, hpOwl, hpWind, hpSparkle, hpWandChoose, hpWhoosh, hpShopBell, hpPortal, hpHallOn, hpHallOff, hpCheer, hpSay, hpSpeechBusy, hpStopSpeak } from '../audio/hpAudio';
 
 /* ================= the opening film of the magic-school world =================
  * Chapter order, subtitles and sound cues. Where everybody stands and where the camera goes is in worlds/hpFilm.tsx (same chapter ids). */
@@ -77,17 +77,19 @@ const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
 /** the Skip button */
 export function skipHpCinema() { if (running) skipped = true; }
 
+/** every line goes through one queue: a line starts when the one before it has been said completely, and its subtitle follows its voice */
 function say(who: string, text: string) {
-  const key = get().cineKey + 1;
-  set({ cineWho: NAME[who] ?? '', cineText: text, cineKey: key }); CINE.speaker = who;
-  if (NAME[who]) hpSpeak(who, text);
-  const hold = Math.max(2600, text.length * 68);
-  at(hold, () => { if (get().cineKey === key) { set({ cineText: '', cineWho: '' }); CINE.speaker = ''; } });
+  let key = 0;
+  hpSay(who, text, Math.max(2600, text.length * 68),
+    () => { key = get().cineKey + 1; set({ cineWho: NAME[who] ?? '', cineText: text, cineKey: key }); CINE.speaker = who; },
+    () => window.setTimeout(() => { if (get().cineKey === key) { set({ cineText: '', cineWho: '' }); CINE.speaker = ''; } }, 700));
 }
+/** let the last spoken line finish before the film moves on (never longer than 15 s) */
+async function drainSpeech() { const t0 = Date.now(); while (hpSpeechBusy() && !skipped && Date.now() - t0 < 15000) await wait(100); }
 
 /** plays the whole film. Resolves when it has finished (or been skipped). */
 export async function runHpCinema() {
-  skipped = false; running = true; CINE.speaker = '';
+  skipped = false; running = true; CINE.speaker = ''; hpStopSpeak();
   set({ cine: true, cineText: '', cineWho: '', hpArea: CHAPTERS[0].area, cineCh: CHAPTERS[0].id });
   if (hasHpTheme()) playHpTheme(HP_THEME.film, HP_THEME.volume); else startHpScore(0.3, 0.9);
   ticker = window.setInterval(() => hpTrainSpeed(Math.min(1, CINE.speed / 22)), 250);
@@ -101,6 +103,7 @@ export async function runHpCinema() {
     ch.subs.forEach(([s, who, text]) => at(s * 1000, () => say(who, text)));
     ch.cues?.forEach(([s, f]) => at(s * 1000, f));
     await wait(ch.sec * 1000);
+    await drainSpeech();
     clearTimers();
   }
   clearTimers(); if (ticker !== null) { clearInterval(ticker); ticker = null; }

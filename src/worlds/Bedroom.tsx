@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'rea
 import * as THREE from 'three';
 import { sfx, startHeavyBreath, stopHeavyBreath, type Sfx } from '../audio/audio';
 import { get, set, useGame, subscribe } from '../state/store';
-import { registerActRunner, startHogwarts, startFountain, startProposal } from '../story/engine';
+import { registerActRunner, startHogwarts, startFountain, startProposal, secretHint } from '../story/engine';
 import type { Act } from '../story/script';
 import { radialTex } from './hpUtil';
 import { anch, tk, tkx, dsc, mood, wet, HEADW, BODY, CINE } from './anchors';
@@ -150,19 +150,21 @@ function SecretBird() {
   const bodyM = useMemo(() => new THREE.MeshStandardMaterial({ color: '#4a86d8', flatShading: true, roughness: 0.8 }), []);
   const wingM = useMemo(() => new THREE.MeshStandardMaterial({ color: '#2e62b0', flatShading: true, roughness: 0.8 }), []);
   const FL = useMemo(() => Array.from({ length: 16 }, () => ({ a: Math.random() * 6.28, r: 1.2 + Math.random() * 2.6, h: 2.2 + Math.random() * 3, cr: 0.08 + Math.random() * 0.3, ch: (Math.random() - 0.5) * 0.5, ph: Math.random() * 6.28, sp: 1 + Math.random() * 2, sa: Math.random() * 6.28 })), []);
-  const S = useRef({ ph: 'wait' as 'wait' | 'in' | 'sit' | 'out', kind: 'bird' as 'bird' | 'flies', t0: -1, dur: 3, spot: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), yaw: 0, last: -1, lastKind: 'flies', side: 1 });
+  const S = useRef({ ph: 'wait' as 'wait' | 'in' | 'sit' | 'out', kind: 'bird' as 'bird' | 'flies', t0: -1, dur: 3, spot: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), yaw: 0, last: -1, lastKind: 'flies', side: 1, lastCol: -1 });
   useFrame(({ clock }) => {
     const T = clock.elapsedTime, s = S.current, g = root.current; if (!g) return;
     if (s.t0 < 0) { s.t0 = T; s.dur = 3 + Math.random() * 3; }   // first visit a few seconds after arriving
-    const u = Math.min(1, (T - s.t0) / s.dur), SC = 0.9, GY = 0.1 * SC, bird = s.kind === 'bird';
+    const u = Math.min(1, (T - s.t0) / s.dur), SC = 0.55, GY = 0.1 * SC, bird = s.kind === 'bird';   // SC: a small bird
     const hx = BIRD_SPOTS[s.spot][0], hz = BIRD_SPOTS[s.spot][1];
     if (s.ph === 'wait') {
       g.visible = false; flies.current.visible = false; hub.current.visible = false;
       if (u >= 1) {
         let k = Math.floor(Math.random() * BIRD_SPOTS.length); if (k === s.last) k = (k + 1) % BIRD_SPOTS.length; s.spot = k; s.last = k;
-        s.kind = (s.lastKind === 'bird' ? Math.random() < 0.75 : Math.random() < 0.3) ? 'flies' : 'bird'; s.lastKind = s.kind;   // mostly takes turns
+        s.kind = tk.v < 0.3 ? 'bird' : 'flies'; s.lastKind = s.kind;   // daytime → a small bird on the ground; evening / night → fireflies gather into a wish cluster
+        secretHint(s.kind === 'bird' ? 'bird' : 'flies');
         if (s.kind === 'bird') {
-          const c = new THREE.Color(BIRD_COLORS[Math.floor(Math.random() * BIRD_COLORS.length)]); bodyM.color.copy(c); wingM.color.copy(c).multiplyScalar(0.62);
+          let ci = Math.floor(Math.random() * BIRD_COLORS.length); if (ci === s.lastCol) ci = (ci + 1 + Math.floor(Math.random() * (BIRD_COLORS.length - 1))) % BIRD_COLORS.length; s.lastCol = ci;   // a different colour every visit
+          const c = new THREE.Color(BIRD_COLORS[ci]); bodyM.color.copy(c); wingM.color.copy(c).multiplyScalar(0.62);
           s.side = Math.random() < 0.5 ? -1 : 1; s.to.set(BIRD_SPOTS[k][0], GY, BIRD_SPOTS[k][1]); s.from.set(s.to.x + s.side * 9, 4.2, s.to.z - 5); s.ph = 'in'; s.t0 = T; s.dur = 3.2;
         } else { s.ph = 'in'; s.t0 = T; s.dur = 4.5; }
       }

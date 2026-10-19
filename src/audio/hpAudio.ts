@@ -183,24 +183,88 @@ export function hpHallOff() { stopCrowd(); }
 export function hpCheer() { if (on()) crowdCheer(); }
 export function hpBroomLoop(level: number) { hpWind(level); }
 
-/* ---------- voices (browser text-to-speech; silent if the device has none) ---------- */
-const VOICES: Record<string, { pitch: number; rate: number; pick: 'male' | 'female' | 'any' }> = {
-  hagrid: { pitch: 0.2, rate: 0.82, pick: 'male' }, ollivander: { pitch: 0.55, rate: 0.78, pick: 'male' }, dumbledore: { pitch: 0.7, rate: 0.82, pick: 'male' },
-  mcgonagall: { pitch: 1.0, rate: 0.95, pick: 'female' }, snape: { pitch: 0.45, rate: 0.72, pick: 'male' }, ron: { pitch: 1.0, rate: 1.05, pick: 'male' },
-  hermione: { pitch: 1.35, rate: 1.1, pick: 'female' }, harry: { pitch: 1.1, rate: 1.0, pick: 'male' }, nick: { pitch: 0.8, rate: 0.85, pick: 'male' },
+/* ---------- voices (browser text-to-speech; silent if the device has none) ----------
+ * - every character gets its own voice: men and women are told apart by the voice name, and each character takes a different voice of
+ *   its gender when the device has several. Where the browser gives no gender hint at all, pitch alone keeps men deep and women high.
+ * - lines are queued, never cut off: the next line waits until the current one has finished.
+ * - the spoken text is re-spelled so the voice says "Hogwarts" and "Hermione" properly (the on-screen subtitle stays as written). */
+type Gender = 'male' | 'female';
+const VOICES: Record<string, { pitch: number; rate: number; gender: Gender }> = {
+  hagrid:     { gender: 'male',   pitch: 0.1,  rate: 0.88 },   // huge, gruff
+  snape:      { gender: 'male',   pitch: 0.3,  rate: 0.82 },   // slow, low, silky
+  ollivander: { gender: 'male',   pitch: 0.5,  rate: 0.85 },   // old, soft, deep
+  dumbledore: { gender: 'male',   pitch: 0.65, rate: 0.88 },   // warm, calm, deep
+  nick:       { gender: 'male',   pitch: 0.85, rate: 0.92 },
+  ron:        { gender: 'male',   pitch: 1.0,  rate: 1.05 },
+  harry:      { gender: 'male',   pitch: 1.1,  rate: 1.0 },
+  mcgonagall: { gender: 'female', pitch: 0.95, rate: 0.95 },   // stern, lower woman
+  hermione:   { gender: 'female', pitch: 1.4,  rate: 1.08 },   // bright, quick
 };
-export function hpSpeak(who: string, text: string) {
-  try {
-    const v = VOICES[who]; if (!v || !on() || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const syn = window.speechSynthesis, u = new SpeechSynthesisUtterance(text);
-    const list = syn.getVoices().filter(x => /^en/i.test(x.lang));
-    const guess = (x: SpeechSynthesisVoice) => /female|woman|zira|samantha|susan|karen|moira|tessa|fiona|victoria|google uk english female/i.test(x.name);
-    const pool = v.pick === 'any' ? list : list.filter(x => (v.pick === 'female') === guess(x));
-    const vo = (pool.length ? pool : list).find(x => /en-GB/i.test(x.lang)) || (pool.length ? pool : list)[0]; if (vo) u.voice = vo;
-    u.pitch = v.pitch; u.rate = v.rate; u.volume = 0.95; syn.cancel(); syn.speak(u);
-  } catch { /* no voices on this device */ }
+const FEMALE_RE = /female|woman|girl|zira|hazel|susan|samantha|karen|moira|tessa|fiona|victoria|serena|kate|allison|ava\b|joanna|salli|kendra|kimberly|ivy|amy|emma|libby|sonia|maisie|natasha|clara|heera|neerja|catherine|linda|heather|aria|jenny|michelle|nicole|olivia|google us english|x-(sfg|tpc|tpf|iob|iog|ena|enb)/i;
+const MALE_RE = /(^|[^a-z])male([^a-z]|$)|david|mark\b|james|george|daniel|alex\b|fred|ryan|\bguy\b|thomas|oliver|arthur|rishi|gordon|ralph|matthew|aaron|bruce|eric|christopher|roger|brian|andrew|liam|connor|prabhat|ravi|hemant|davis|jason|tony|\bsam\b|x-(iol|iom|tpd|rjs|gba)/i;
+const genderOf = (v: SpeechSynthesisVoice): Gender | '' => FEMALE_RE.test(v.name) ? 'female' : MALE_RE.test(v.name) ? 'male' : '';
+const accentScore = (v: SpeechSynthesisVoice) => /en[-_]GB/i.test(v.lang) ? 3 : /en[-_](AU|IE|NZ|ZA|IN)/i.test(v.lang) ? 2 : /en[-_]US/i.test(v.lang) ? 1 : 0;
+
+let voiceCache: { n: number; map: Record<string, { voice?: SpeechSynthesisVoice; sure: boolean }> } | null = null;
+function voiceFor(who: string): { voice?: SpeechSynthesisVoice; sure: boolean } {
+  const syn = window.speechSynthesis, all = syn.getVoices().filter(x => /^en/i.test(x.lang));
+  if (!voiceCache || voiceCache.n !== all.length) {
+    const sorted = [...all].sort((x, y) => accentScore(y) - accentScore(x) || Number(y.localService) - Number(x.localService) || x.name.localeCompare(y.name));
+    const men = sorted.filter(x => genderOf(x) === 'male'), women = sorted.filter(x => genderOf(x) === 'female'), unknown = sorted.filter(x => !genderOf(x));
+    const map: Record<string, { voice?: SpeechSynthesisVoice; sure: boolean }> = {};
+    const seen = { male: 0, female: 0 };
+    Object.keys(VOICES).forEach(k => {
+      const g = VOICES[k].gender, known = g === 'male' ? men : women;
+      // no voice of that gender known? borrow from the unnamed ones: women from the odd positions, men from the even ones, so they still differ
+      const pool = known.length ? known : unknown.filter((_, i) => (g === 'female') === (i % 2 === 1));
+      const fallback = pool.length ? pool : (known.length ? known : sorted);
+      map[k] = { voice: fallback.length ? fallback[seen[g]++ % fallback.length] : undefined, sure: known.length > 0 };
+    });
+    voiceCache = { n: all.length, map };
+  }
+  return voiceCache.map[who] ?? { sure: false };
 }
-export function hpStopSpeak() { try { window.speechSynthesis?.cancel(); } catch { /* */ } }
+const canSpeak = () => typeof window !== 'undefined' && 'speechSynthesis' in window;
+if (canSpeak()) { try { window.speechSynthesis.getVoices(); window.speechSynthesis.addEventListener?.('voiceschanged', () => { voiceCache = null; }); } catch { /* */ } }
+
+/** what the voice actually reads: fixes names and Hagrid's accent, keeps pauses sensible */
+const SAY: [RegExp, string][] = [
+  [/[’‘]/g, "'"],
+  [/\bHogwarts\b/gi, 'Hog warts'], [/\bHogsmeade\b/gi, 'Hogs meed'], [/\bHermione\b/gi, 'Her-my-oh-nee'], [/\bMcGonagall\b/gi, 'Mick-Gonnagal'],
+  [/\bDumbledore\b/gi, 'Dumbledor'], [/\bOllivander\b/gi, 'Olivander'], [/\bGryffindor\b/gi, 'Griffin-dor'], [/\bSlytherin\b/gi, 'Slitherin'],
+  [/\bQuidditch\b/gi, 'Kwidditch'], [/\bVoldemort\b/gi, 'Vol-de-mor'], [/\bWeasley\b/gi, 'Weezly'], [/\bDiagon\b/gi, 'Die-agon'], [/\bPatronus\b/gi, 'Pa-tro-nus'],
+  [/\bFirs' years\b/gi, 'First years'], [/\bFirs'\b/gi, 'First'], [/\bKeeper o' Keys an' Grounds\b/gi, 'Keeper of Keys and Grounds'],
+  [/\bYeh\b/gi, 'You'], [/\bfer\b/gi, 'for'], [/\bRigh'/gi, 'Right'], [/\bnex'/gi, 'next'], [/\bTol'/gi, 'Told'], [/\bdidn'(?!t)/gi, "didn't"], [/\ban'\b/gi, 'and'], [/\bo'\b/gi, 'of'],
+  [/\s*[…]+\s*/g, ', '], [/\.{2,}/g, ', '], [/\s*[—–]+\s*/g, ', '], [/,\s*,/g, ','], [/,\s*([.!?])/g, '$1'], [/\s+/g, ' '],
+];
+const spoken = (t: string) => SAY.reduce((a, [re, to]) => a.replace(re, to), t).trim();
+
+interface SayJob { who: string; text: string; holdMs: number; onStart?: () => void; onEnd?: () => void }
+let queue: SayJob[] = [], talking = false, gen = 0, keep: SpeechSynthesisUtterance | null = null;
+function pump() {
+  if (talking) return; const job = queue.shift(); if (!job) return;
+  talking = true; const my = gen; let over = false, guard = 0;
+  const finish = () => { if (over) return; over = true; clearTimeout(guard); if (my !== gen) return; talking = false; keep = null; try { job.onEnd?.(); } catch { /* */ } window.setTimeout(() => { if (my === gen) pump(); }, 220); };
+  try { job.onStart?.(); } catch { /* */ }
+  const v = VOICES[job.who];
+  if (!v || !on() || !canSpeak() || !job.text) { guard = window.setTimeout(finish, job.holdMs); return; }   // no voice (or sound off): just hold the subtitle
+  try {
+    const syn = window.speechSynthesis, u = new SpeechSynthesisUtterance(spoken(job.text)), pick = voiceFor(job.who);
+    if (pick.voice) { u.voice = pick.voice; u.lang = pick.voice.lang; } else u.lang = 'en-GB';
+    // when the device can't tell us a voice's gender, pitch has to carry it
+    u.pitch = pick.sure ? v.pitch : v.gender === 'male' ? Math.min(v.pitch, 0.8) : Math.max(v.pitch, 1.3);
+    u.rate = v.rate; u.volume = 1;
+    u.onend = finish; u.onerror = finish; keep = u;                        // keep a reference, or Chrome may drop the "end" event
+    guard = window.setTimeout(() => { try { syn.cancel(); } catch { /* */ } finish(); }, 3500 + job.text.length * 140 / v.rate);   // safety net if the voice stalls
+    if (syn.paused) syn.resume();
+    syn.speak(u);
+  } catch { guard = window.setTimeout(finish, job.holdMs); }
+}
+/** queue one spoken line; onStart fires when its turn begins, onEnd when it has been said (holdMs = how long a silent line lasts) */
+export function hpSay(who: string, text: string, holdMs = 2600, onStart?: () => void, onEnd?: () => void) { queue.push({ who, text, holdMs, onStart, onEnd }); pump(); }
+export const hpSpeechBusy = () => talking || queue.length > 0;
+export function hpSpeak(who: string, text: string) { hpSay(who, text); }
+export function hpStopSpeak() { gen++; queue = []; talking = false; keep = null; try { if (canSpeak()) window.speechSynthesis.cancel(); } catch { /* */ } }
 
 export function stopHpAudio() {
   stopHpScore(1.2); stopHpTheme(1.2); hpTrainSpeed(0); hpWind(0); hpHallOff(); hpStopSpeak();

@@ -174,8 +174,13 @@ export const nodes: Record<string, Node> = {
     options: [ { label: "“Let’s check it!”", next: 'owl_go' }, { label: "“Maybe later…”", next: 'owl_later' } ] },
   owl_go: { steps: [ "Hold my hand. I have a feeling we’re about to go somewhere very far away.", { hogwarts: true } ] },
   owl_later: { steps: [ "Okay. It’ll wait for you.", { thought: "The letter keeps glowing on the floor. Tap it whenever you’re ready." } ], then: 'where' },
-  owl_letter2: { steps: [ "The owl’s back. Another Hogwarts letter, by your feet." ],
-    options: [ { label: "“Let’s check it!”", next: 'owl_go' }, { label: "“Maybe later…”", next: 'owl_later' } ] },
+  owl_letter2: { steps: [
+    { sfx: 'heh' }, "Look — the little white owl is back at our window.",
+    "Another letter from Hogwarts, right by your feet. It’s an invitation, babe.",
+    "Should we go again?" ],
+    options: [ { label: "“Yes, let’s go again!”", next: 'owl_go2' }, { label: "“Not right now…”", next: 'owl_later2' } ] },
+  owl_go2: { steps: [ "Then hold my hand. Hogwarts is waiting for us.", { hogwarts: true } ] },
+  owl_later2: { steps: [ "Okay. The owl will keep the invitation safe.", { thought: "If it stays unanswered, I bet it comes back later." } ], then: 'where' },
 
   where_night: { steps: [
     "It’s late…",

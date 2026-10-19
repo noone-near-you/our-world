@@ -340,8 +340,14 @@ const SECRETS: { seq: Act[]; start: () => void }[] = [
   { seq: ['kiss', 'tease', 'hug', 'hold'], start: () => { startFountain(); } },   // the wish fountain
 ];
 let seq: Act[] = [], seqAt = 0;
+/** true while a secret world is being entered (the black screen etc.) so a second tap can't start it twice */
+let entering = false;
 export async function startProposal() {
-  if (get().world === 'proposal') return;
+  if (entering || get().world === 'proposal') return;
+  entering = true;
+  try { await startProposalInner(); } finally { entering = false; }
+}
+async function startProposalInner() {
   token++; release?.(); sideOn = false; sideRel = null;
   set({ options: [], line: '', busy: true, fade: 1 });
   await sleep(900);
@@ -451,7 +457,11 @@ export function owlLanded(first: boolean) {
 
 // ---- the secret magic-school world: opened by tapping the Hogwarts letter the white owl drops in the bedroom (see Bedroom.tsx) ----
 export async function startHogwarts() {
-  const g = get(); if (g.world !== 'bedroom' || g.busy || g.intro !== 'done' || !g.started || g.scene) return;
+  const g = get(); if (entering || g.world !== 'bedroom' || g.intro !== 'done' || !g.started) return;   // works even mid-conversation / mid-hug
+  entering = true;
+  try { await startHogwartsInner(); } finally { entering = false; }
+}
+async function startHogwartsInner() {
   token++; release?.(); sideOn = false; sideRel = null;
   set({ options: [], line: '', busy: true, fade: 1 });
   await sleep(900);

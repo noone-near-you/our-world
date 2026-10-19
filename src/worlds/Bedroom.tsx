@@ -94,6 +94,10 @@ const LETTER_FLOOR = new THREE.Vector3(0.95, 0.045, 0.95);   // where the letter
 const OWL_HOVER = new THREE.Vector3(2.9, 2.45, -2.86);       // where the owl hovers (just outside the glass)
 /** how many seconds after the rose story (of them just being together, not busy) the owl shows up — raise it for a longer pause */
 const OWL_GAP_SEC = 50;
+/** the letter lies unopened for this many quiet seconds → the owl returns with another invitation (and keeps returning) */
+const OWL_REPEAT_SEC = 120;
+/** how many times the owl has come in this play session (survives leaving & re-entering the bedroom) so later visits say "again" */
+let owlVisits = 0;
 const LETTER_START = new THREE.Vector3(OWL_HOVER.x, OWL_HOVER.y - 0.17, OWL_HOVER.z + 0.06);
 const OWL_FAR = new THREE.Vector3(3.55, 3.2, -2.86), OWL_AWAY = new THREE.Vector3(2.2, 3.3, -2.86);
 const letterTex = () => {
@@ -110,7 +114,7 @@ const letterTex = () => {
 function SecretOwl() {
   const owl = useRef<THREE.Group>(null!), wl = useRef<THREE.Group>(null!), wr = useRef<THREE.Group>(null!), letter = useRef<THREE.Group>(null!), glow = useRef<THREE.Mesh>(null!);
   const tex = useMemo(letterTex, []);
-  const S = useRef({ ph: 'wait' as 'wait' | 'in' | 'hover' | 'drop' | 'done', t0: -1, dur: 1, acc: 0, gap: 0, said: false, visits: 0 });
+  const S = useRef({ ph: 'wait' as 'wait' | 'in' | 'hover' | 'drop' | 'done', t0: -1, dur: 1, acc: 0, gap: 0, rep: 0, said: false });
   const tmp = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ clock }, dt) => {
     const T = clock.elapsedTime, s = S.current, o = owl.current, L = letter.current; if (!o || !L) return;
@@ -120,7 +124,7 @@ function SecretOwl() {
       o.visible = false; L.visible = false;
       const g = get(), idle = g.gfHere && g.gfSeated && g.pose === 'sit' && secretReady() && !g.paused;
       if (idle) { s.acc += dt; if (g.flowerTold) s.gap += dt; }   // gap: quiet time since the rose story, so the owl never lands right on top of it
-      if (s.gap > OWL_GAP_SEC || s.acc > 300) { s.ph = 'in'; s.t0 = T; s.dur = 3; sfx('chime'); }   // she has had her first chat with him (or been here a long time)
+      if (s.gap > OWL_GAP_SEC || s.acc > 300) { s.ph = 'in'; s.t0 = T; s.dur = 3; s.rep = 0; sfx('chime'); }   // she has had her first chat with him (or been here a long time)
     } else if (s.ph === 'in') {   // a speck in the night sky grows into an owl as it flies up to the glass
       o.visible = true; L.visible = false; const e = 1 - Math.pow(1 - u, 2);
       o.position.lerpVectors(OWL_FAR, OWL_HOVER, e); o.position.y += Math.sin(u * 14) * 0.05 * (1 - u); o.position.x += Math.sin(u * 5) * 0.1 * (1 - u);
@@ -144,10 +148,14 @@ function SecretOwl() {
       o.visible = false; L.visible = true; L.scale.setScalar(1);
       L.position.set(LETTER_FLOOR.x, LETTER_FLOOR.y + Math.sin(T * 2.2) * 0.006, LETTER_FLOOR.z); L.rotation.set(0, 0.22, 0);
       if (glow.current) { glow.current.scale.setScalar(1 + Math.sin(T * 2.6) * 0.12); (glow.current.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(T * 2.6) * 0.15; }
-      if (!s.said && T - s.t0 > 0.9) { s.said = true; s.visits++; owlLanded(s.visits === 1); }
+      if (!s.said && T - s.t0 > 0.9) { s.said = true; owlVisits++; owlLanded(owlVisits === 1); }   // 1st visit ever: the surprise · later visits: "should we go again?"
+      // she hasn't opened it: after a while of quiet the owl comes back with a fresh invitation (the old letter is swapped for the new one)
+      const g = get(), idle = g.gfHere && g.gfSeated && g.pose === 'sit' && secretReady() && !g.paused;
+      if (s.said && idle) s.rep += dt;
+      if (s.rep > OWL_REPEAT_SEC) { s.ph = 'in'; s.t0 = T; s.dur = 3; s.rep = 0; sfx('chime'); }
     }
   });
-  const open = () => { if (S.current.ph === 'done' && get().world === 'bedroom' && secretReady()) startHogwarts(); };
+  const open = () => { if (S.current.ph === 'done' && get().world === 'bedroom') startHogwarts(); };   // any time the letter is on the floor
   const white = <meshStandardMaterial color="#fbfaf6" roughness={0.9} emissive="#fff4d8" emissiveIntensity={0.25} />;
   return (<>
     <group ref={owl} visible={false} position={[2.9, 2.45, -2.86]}>
@@ -184,10 +192,14 @@ const PETALS: { yaw: number; r: number; y: number; w: number; h: number; open: n
   ...Array.from({ length: 5 }, (_, k) => ({ yaw: 0.5 + k * 1.257, r: 0.008, y: 0.325, w: 0.043, h: 0.065, open: 0.75, gold: 0.6 })),
   ...Array.from({ length: 4 }, (_, k) => ({ yaw: 0.2 + k * 1.571, r: 0.004, y: 0.34, w: 0.035, h: 0.055, open: 0.35, gold: 0.9 })),
 ];
+/** the rose is ALWAYS tappable (even mid-conversation): double-tap it → the hidden proposal world. (onDoubleClick for mouse, two quick taps for touch) */
+let lastRoseTap = 0;
+const roseOpen = () => { const g = get(); if (g.world === 'bedroom' && g.intro === 'done' && g.started) { lastRoseTap = 0; startProposal(); } };
+const roseTap = () => { const now = performance.now(); if (now - lastRoseTap < 550) roseOpen(); else { lastRoseTap = now; sfx('chime'); } };
 function SecretRose() {
   const bloom = useRef(0), root = useRef<THREE.Group>(null!), halo = useRef<THREE.Mesh>(null!), lite = useRef<THREE.PointLight>(null!), sp = useRef<THREE.InstancedMesh>(null!);
   const piv = useRef<(THREE.Group | null)[]>([]), mats = useRef<(THREE.MeshStandardMaterial | null)[]>([]);
-  const dummy = useMemo(() => new THREE.Object3D(), []), red = useMemo(() => new THREE.Color('#c4132b'), []), gold = useMemo(() => new THREE.Color('#f4b82e'), []);
+  const dummy = useMemo(() => new THREE.Object3D(), []), red = useMemo(() => new THREE.Color('#c4132b'), []), gold = useMemo(() => new THREE.Color('#ff7eb8'), []);
   const SPK = useMemo(() => Array.from({ length: 10 }, (_, i) => ({ a: i * 0.628, r: 0.05 + (i % 3) * 0.03, sp: 0.5 + (i % 4) * 0.2, ph: i * 1.7 })), []);
   useFrame(({ clock }, dt) => {
     const T = clock.elapsedTime, g = get(), here = g.world === 'bedroom' && g.gfHere;
@@ -197,7 +209,7 @@ function SecretRose() {
     PETALS.forEach((p, i) => {
       const pv = piv.current[i], m = mats.current[i]; if (!pv || !m) return;
       pv.rotation.x = 0.1 + (p.open - 0.1) * e + Math.sin(T * 1.5 + i) * 0.03 * e;
-      m.color.copy(red).lerp(gold, p.gold * e * 0.8); m.emissive.set('#ffb21e'); m.emissiveIntensity = e * (0.55 + 0.25 * pulse) * (0.5 + p.gold * 0.6);
+      m.color.copy(red).lerp(gold, p.gold * e * 0.8); m.emissive.set('#ff5fa8'); m.emissiveIntensity = e * (0.55 + 0.25 * pulse) * (0.5 + p.gold * 0.6);
     });
     if (halo.current) { halo.current.visible = e > 0.02; halo.current.scale.setScalar(0.35 + 0.55 * e + pulse * 0.06 * e); (halo.current.material as THREE.MeshBasicMaterial).opacity = 0.75 * e * (0.8 + 0.2 * pulse); }
     if (lite.current) lite.current.intensity = e * (0.7 + 0.3 * pulse);
@@ -213,19 +225,19 @@ function SecretRose() {
       <group ref={root}>
         <mesh position={[0, 0.2, 0]}><cylinderGeometry args={[0.008, 0.008, 0.26, 6]} />{mat('#3a7a3a')}</mesh>
         <mesh position={[0.025, 0.17, 0]} rotation={[0, 0, -0.7]} scale={[0.04, 0.012, 0.02]}><sphereGeometry args={[1, 8, 6]} />{mat('#3f8a3f')}</mesh>
-        <mesh position={[0, 0.34, 0]} scale={[0.04, 0.05, 0.04]}><sphereGeometry args={[1, 12, 10]} /><meshStandardMaterial color="#e02a44" emissive="#ffb21e" emissiveIntensity={0.15} roughness={0.6} /></mesh>
+        <mesh position={[0, 0.34, 0]} scale={[0.04, 0.05, 0.04]}><sphereGeometry args={[1, 12, 10]} /><meshStandardMaterial color="#e02a44" emissive="#ff5fa8" emissiveIntensity={0.15} roughness={0.6} /></mesh>
         {PETALS.map((p, i) => (
           <group key={i} position={[0, p.y, 0]} rotation={[0, p.yaw, 0]}>
             <group ref={el => { piv.current[i] = el; }} rotation={[0.1, 0, 0]}>
               <mesh position={[0, p.h / 2, p.r]} scale={[p.w, p.h, 0.012]}><sphereGeometry args={[1, 10, 8]} /><meshStandardMaterial ref={el => { mats.current[i] = el; }} color="#c4132b" roughness={0.55} side={THREE.DoubleSide} /></mesh>
             </group>
           </group>))}
-        <instancedMesh ref={sp} args={[undefined, undefined, 10]} frustumCulled={false} visible={false}><sphereGeometry args={[1, 6, 5]} /><meshBasicMaterial color="#ffe08a" blending={THREE.AdditiveBlending} transparent depthWrite={false} /></instancedMesh>
-        <mesh ref={halo} position={[0, 0.38, 0.05]} visible={false}><planeGeometry args={[1, 1]} /><meshBasicMaterial map={radialTex('rgba(255,205,90,1)')} transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} /></mesh>
-        <pointLight ref={lite} position={[0, 0.42, 0.08]} color="#ffc94d" intensity={0} distance={1.8} decay={2} />
+        <instancedMesh ref={sp} args={[undefined, undefined, 10]} frustumCulled={false} visible={false}><sphereGeometry args={[1, 6, 5]} /><meshBasicMaterial color="#ffb3d6" blending={THREE.AdditiveBlending} transparent depthWrite={false} /></instancedMesh>
+        <mesh ref={halo} position={[0, 0.38, 0.05]} visible={false}><planeGeometry args={[1, 1]} /><meshBasicMaterial map={radialTex('rgba(255,110,180,1)')} transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} /></mesh>
+        <pointLight ref={lite} position={[0, 0.42, 0.08]} color="#ff6fb5" intensity={0} distance={1.8} decay={2} />
       </group>
-      <mesh position={[0, 0.3, 0]} onClick={e => { e.stopPropagation(); if (get().world === 'bedroom' && secretReady()) startProposal(); }}>
-        <sphereGeometry args={[0.3, 10, 8]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
+      <mesh position={[0, 0.32, 0]} onClick={e => { e.stopPropagation(); roseTap(); }} onDoubleClick={e => { e.stopPropagation(); roseOpen(); }}>
+        <sphereGeometry args={[0.34, 10, 8]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
     </group>);
 }
 /** SECRET (garden): every so often EITHER a small bird of a new colour lands on the ground, OR a swarm of fireflies drifts down, gathers into a

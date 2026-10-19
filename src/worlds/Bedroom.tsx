@@ -98,6 +98,10 @@ const OWL_GAP_SEC = 50;
 const OWL_REPEAT_SEC = 120;
 /** how many times the owl has come in this play session (survives leaving & re-entering the bedroom) so later visits say "again" */
 let owlVisits = 0;
+/** after coming back from another world the owl needs only this many quiet seconds (she may be standing, not seated, when she returns) */
+const OWL_BACK_SEC = 20;
+/** "quiet moment in the bedroom": she is here and nothing is blocking — seated OR standing (after visiting other worlds she comes back standing) */
+const owlIdle = () => { const g = get(); return g.world === 'bedroom' && g.gfHere && secretReady() && !g.paused; };
 const LETTER_START = new THREE.Vector3(OWL_HOVER.x, OWL_HOVER.y - 0.17, OWL_HOVER.z + 0.06);
 const OWL_FAR = new THREE.Vector3(3.55, 3.2, -2.86), OWL_AWAY = new THREE.Vector3(2.2, 3.3, -2.86);
 const letterTex = () => {
@@ -122,9 +126,9 @@ function SecretOwl() {
     const u = s.t0 < 0 ? 0 : Math.min(1, (T - s.t0) / s.dur);
     if (s.ph === 'wait') {
       o.visible = false; L.visible = false;
-      const g = get(), idle = g.gfHere && g.gfSeated && g.pose === 'sit' && secretReady() && !g.paused;
+      const g = get(), idle = owlIdle();
       if (idle) { s.acc += dt; if (g.flowerTold) s.gap += dt; }   // gap: quiet time since the rose story, so the owl never lands right on top of it
-      if (s.gap > OWL_GAP_SEC || s.acc > 300) { s.ph = 'in'; s.t0 = T; s.dur = 3; s.rep = 0; sfx('chime'); }   // she has had her first chat with him (or been here a long time)
+      if (s.gap > (owlVisits > 0 ? OWL_BACK_SEC : OWL_GAP_SEC) || s.acc > 300) { s.ph = 'in'; s.t0 = T; s.dur = 3; s.rep = 0; sfx('chime'); }   // she has had her first chat with him (or been here a long time)
     } else if (s.ph === 'in') {   // a speck in the night sky grows into an owl as it flies up to the glass
       o.visible = true; L.visible = false; const e = 1 - Math.pow(1 - u, 2);
       o.position.lerpVectors(OWL_FAR, OWL_HOVER, e); o.position.y += Math.sin(u * 14) * 0.05 * (1 - u); o.position.x += Math.sin(u * 5) * 0.1 * (1 - u);
@@ -150,7 +154,7 @@ function SecretOwl() {
       if (glow.current) { glow.current.scale.setScalar(1 + Math.sin(T * 2.6) * 0.12); (glow.current.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(T * 2.6) * 0.15; }
       if (!s.said && T - s.t0 > 0.9) { s.said = true; owlVisits++; owlLanded(owlVisits === 1); }   // 1st visit ever: the surprise · later visits: "should we go again?"
       // she hasn't opened it: after a while of quiet the owl comes back with a fresh invitation (the old letter is swapped for the new one)
-      const g = get(), idle = g.gfHere && g.gfSeated && g.pose === 'sit' && secretReady() && !g.paused;
+      const g = get(), idle = owlIdle();
       if (s.said && idle) s.rep += dt;
       if (s.rep > OWL_REPEAT_SEC) { s.ph = 'in'; s.t0 = T; s.dur = 3; s.rep = 0; sfx('chime'); }
     }

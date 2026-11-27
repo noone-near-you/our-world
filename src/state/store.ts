@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react';
+/** the birthday journey: one tappable thing (butterfly / scroll / paper / star…) that holds a reason */
+export interface BdItem { slot: number; kind: string; n: number; hue: number; born: number }
 export interface Opt { label: string; next?: string; world?: string }
 export interface Game {
   started: boolean; soundOn: boolean; title: string;
@@ -9,7 +11,7 @@ export interface Game {
   pose: 'sit' | 'bed' | 'stand' | 'wade' | 'swim' | 'rest' | 'kneel';   // sitting (bed edge / lounger), lying under the blanket, standing in front, feet in the water, swimming, lying back on the loungers
   sleepy: number;                // 0 awake, 0.5 drowsy, 1 asleep (eyes closed)
   scene: boolean;                // a scripted scene (sleep) is running: side buttons + lamp button are locked
-  outfit: 'casual' | 'beach' | 'swim' | 'wedding' | 'hogwarts';    // what they are wearing (swim = swimwear)
+  outfit: 'casual' | 'beach' | 'swim' | 'wedding' | 'hogwarts' | 'maxi';    // what they are wearing (swim = swimwear)
   beachDone: boolean;            // the beach conversation has been played once
   tone: 'soft' | 'tease';        // how he talks right now (decided by her last answer)
   caption: string;               // time-skip text ("a few hours later…")
@@ -24,6 +26,13 @@ export interface Game {
   cine: boolean;                     // secret magic-school world: the opening film is playing (no buttons, no speech bubbles)
   cineCh: string;                    // which chapter of the film is on screen
   cineWho: string; cineText: string; cineKey: number;   // film subtitles (who is speaking, what they say)
+  bd: string;                        // birthday journey: which scene is on screen ('' = not in the birthday journey)
+  bdAt: number;                      // Date.now() when this scene began
+  bdCount: number; bdShow: boolean;  // reasons opened so far (the counter top-left) and whether the counter is visible
+  bdItems: BdItem[];                 // reasons she can tap right now
+  bdChit: { n: number; text: string; voice: string } | null;   // the reason chit that is open
+  bdVoice: { n: number; src: string } | null;                  // a voice note is playing (player at the bottom)
+  bdSub: string;                     // cinematic subtitle line (birthday journey)
   hpWinter: boolean;                 // secret magic-school world: winter (snow + scarves)
   hedwigAt: number;                  // Date.now() when the owl last set off to land beside her
   wish: '' | 'castle' | 'snow' | 'blossom' | 'city' | 'lanterns' | 'glowsea' | 'forest' | 'balloons' | 'galaxy' | 'rainstreet' | 'venice' | 'rainbow';   // secret wish fountain: which wish is currently shown
@@ -66,7 +75,7 @@ export const inFullscreen = () => {
   const touch = matchMedia('(pointer: coarse)').matches;
   return !touch && innerWidth === screen.width && innerHeight === screen.height;
 };
-let s: Game = { started: false, soundOn: false, title: '', line: '', kind: 'say', lineKey: 0, options: [], busy: false, tod: 'afternoon', gfHere: false, gfSeated: false, world: 'bedroom', fade: 0, lamp: true, pose: 'sit', sleepy: 0, scene: false, caption: '', outfit: 'casual', tone: 'soft', beachDone: false, steam: false, flowerInHair: false, showerOn: false, naked: false, splash: false, disco: false, hpArea: 'grounds', letterMsg: '', letterKey: 0, cine: false, cineCh: '', cineWho: '', cineText: '', cineKey: 0, hpWinter: false, hedwigAt: 0, wish: '', wishUi: '', wishLabel: '', coinAt: 0, wishFx: 0, flash: 0, ringBox: '', ringOpen: false, fireworks: false, confetti: 0, cheer: 0, rain: false, look: 'real', tint: '', bubbles: 0, ball: 0, petals: 0, clothSeed: Math.floor(Math.random() * 1e9), musicMuted: false, musicWanted: false, musicSlot: 0, musicWorld: 'bedroom', musicSlotByWorld: {}, musicPlaying: false, intro: inFullscreen() ? 'earphone' : 'start', flowerTold: false, paused: false, openSongPanel: false };
+let s: Game = { started: false, soundOn: false, title: '', line: '', kind: 'say', lineKey: 0, options: [], busy: false, tod: 'afternoon', gfHere: false, gfSeated: false, world: 'bedroom', fade: 0, lamp: true, pose: 'sit', sleepy: 0, scene: false, caption: '', outfit: 'casual', tone: 'soft', beachDone: false, steam: false, flowerInHair: false, showerOn: false, naked: false, splash: false, disco: false, hpArea: 'grounds', bd: '', bdAt: 0, bdCount: 0, bdShow: false, bdItems: [], bdChit: null, bdVoice: null, bdSub: '', letterMsg: '', letterKey: 0, cine: false, cineCh: '', cineWho: '', cineText: '', cineKey: 0, hpWinter: false, hedwigAt: 0, wish: '', wishUi: '', wishLabel: '', coinAt: 0, wishFx: 0, flash: 0, ringBox: '', ringOpen: false, fireworks: false, confetti: 0, cheer: 0, rain: false, look: 'real', tint: '', bubbles: 0, ball: 0, petals: 0, clothSeed: Math.floor(Math.random() * 1e9), musicMuted: false, musicWanted: false, musicSlot: 0, musicWorld: 'bedroom', musicSlotByWorld: {}, musicPlaying: false, intro: inFullscreen() ? 'earphone' : 'start', flowerTold: false, paused: false, openSongPanel: false };
 const subs = new Set<() => void>();
 export const get = () => s;
 export const set = (p: Partial<Game>) => { s = { ...s, ...p }; subs.forEach(f => f()); };

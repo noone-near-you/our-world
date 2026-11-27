@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { get, set, useGame, inFullscreen, type Game } from '../state/store';
 import { play, pick, rail, tap, toggleLamp, goWorld, syncRealTime, ringTap, startProposal, startFountain, startHogwarts, chooseWish, coinTapped, goHpArea, toggleSeason } from '../story/engine';
+import { BdayUi } from './BdayUi';
+import { bdayStep } from '../story/bday';
+import { resetProg, saveProg } from '../story/reasons';
 import { skipHpCinema } from '../story/hpCinema';
 import type { Act } from '../story/script';
 import { unlockAudio, blip, sfx } from '../audio/audio';
@@ -713,12 +716,15 @@ export function Hud() {
   useEffect(() => { if (showUi && /[?&]proposal\b/.test(window.location.search)) startProposal(); }, [showUi]);
   useEffect(() => { if (showUi && /[?&]fountain\b/.test(window.location.search)) startFountain(); }, [showUi]);
   useEffect(() => { if (showUi && /[?&]hogwarts\b/.test(window.location.search)) startHogwarts(); }, [showUi]);
+  // testing links (not shown anywhere): ?bday=reset clears her saved progress · ?bday=go starts the birthday journey · ?bday=reasons opens the reasons directly · ?bday=100 jumps to the finale
+  useEffect(() => { if (!showUi) return; const m = /[?&]bday(?:=(\w+))?/.exec(window.location.search); if (!m) return; const v = m[1] || 'go'; if (v === 'reset') { resetProg(); return; } if (v === 'go') { resetProg(); void bdayStep('journey'); } else if (v === 'reasons') { saveProg({ stage: 'reasons', opened: 0 }); void bdayStep('resume'); } else if (v === '100') { saveProg({ stage: 'reasons', opened: 100 }); void bdayStep('resume'); } }, [showUi]);
 
   return (<>
     <ExitGuard />
     <RingBox /><FlowerConfetti /><WishPicker /><CoinPrompt /><WishFlash />
     {showUi && !cine && <HogBar />}
     <CineOverlay />
+    {showUi && world === 'bday' && <BdayUi />}
     {world === 'hogwarts' && !cine && <LetterCard />}
     {intro !== 'done' && <Intro />}
     <div className="fade" style={{ opacity: fade }} onClick={() => { if (fade > 0.5) set({ fade: 0 }); }} />

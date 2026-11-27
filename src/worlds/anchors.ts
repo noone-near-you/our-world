@@ -35,3 +35,14 @@ export const CINE = {
   trainX: 0,       // where the Hogwarts Express is (journey scene)   // flash: white screen flash 0..1; portal: shimmer on the brick wall; spark/wand: wand-shop effects
 };
 
+
+/** The birthday journey: where each tappable reason item is in the world (the scene writes BD.t / BD.v, the camera code projects
+ *  them to the screen into BD.s every frame, and the HUD draws the butterfly / scroll / paper there). Up to 10 at once. */
+export const BD = {
+  t: Array.from({ length: 10 }, () => new THREE.Vector3()),
+  v: Array.from({ length: 10 }, () => false) as boolean[],          // is this slot placed in the world right now
+  r: Array.from({ length: 10 }, () => false) as boolean[],          // has it arrived / is it ready to be tapped
+  s: Array.from({ length: 10 }, () => ({ x: 0, y: 0, k: 1, on: false })),
+};
+/** one-shot effects the birthday scenes read: fireworks (0 off, 1 mixed, 2 hearts), petals / confetti (0..1), palace dome opening (0..1), sakura bloom (0..1) */
+export const BDFX = { fw: 0, petals: 0, confetti: 0, dome: 0, sakura: 0, kiss: 0 };

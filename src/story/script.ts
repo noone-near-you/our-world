@@ -16,7 +16,8 @@ import type { Opt, Game } from '../state/store';
 export type Act = 'hug' | 'kiss' | 'tease' | 'slap' | 'flower' | 'feed' | 'hold';
 export type Step = string | { thought: string } | { act: Act } | { sfx: Sfx } | { gf: 'enter' } | { tod: 'morning' | 'afternoon' | 'evening' | 'night' } | { wait: number }
   | { lamp: boolean } | { pose: Game['pose'] } | { sleepy: number } | { skip: string; ms?: number; intimate?: boolean } | { scene: boolean }
-  | { dress: 'casual' | 'beach' | 'swim'; caption?: string; pose?: Game['pose'] } | { set: Partial<Game> } | { go: string } | { tone: 'soft' | 'tease' } | { ring: true } | { wishes: true } | { hogwarts: true };
+  | { dress: 'casual' | 'beach' | 'swim'; caption?: string; pose?: Game['pose'] } | { set: Partial<Game> } | { go: string } | { tone: 'soft' | 'tease' } | { ring: true } | { wishes: true } | { hogwarts: true } | { bday: string };
+import { bdayPending, bdayInProgress } from './reasons';
 export interface Node { steps: Step[]; options?: Opt[]; then?: string; route?: (g: Game) => string | undefined }
 
 export const nodes: Record<string, Node> = {
@@ -104,7 +105,7 @@ export const nodes: Record<string, Node> = {
     { thought: "Please babe… just come in." } ], then: 'start_enter' },
 
 
-  soft: { steps: ["Come sit.", "I was thinking about your face the whole time.", "Especially your lips.", "They look soft today."],
+  soft: { route: () => (bdayInProgress() ? 'bday_resume' : bdayPending() ? 'bday_soft' : undefined), steps: ["Come sit.", "I was thinking about your face the whole time.", "Especially your lips.", "They look soft today."],
     options: [ { label: "“Kiss me then.”", next: 'kiss1' }, { label: "“You’re staring again.”", next: 'soft_tease' }, { label: "“Tell me how your day was.”", next: 'day' } ] },
   soft_tease: { steps: [{ sfx: 'heh' }, "Guilty.", { sfx: 'shy' }, "Can you blame me?"],
     options: [ { label: "“Then kiss me.”", next: 'kiss1' }, { label: "“Tell me how your day was.”", next: 'day' } ] },
@@ -846,7 +847,7 @@ export const nodes: Record<string, Node> = {
   bed_off: { steps: [{ lamp: false }, { tod: 'night' }, { sfx: 'heh' }, "There. Just the moonlight now."], then: 'sleep_night' },
   bed_on: { steps: [{ tod: 'night' }, { sfx: 'hm' }, "Okay. I’ll leave it on until you drift off."], then: 'sleep_night' },
 
-  flirt: { steps: ["You’re looking at me like that again.", { sfx: 'chuckle' }, "Damn", "You know what happens when you look at me like that."],
+  flirt: { route: () => (bdayInProgress() ? 'bday_resume' : bdayPending() ? 'bday_soft' : undefined), steps: ["You’re looking at me like that again.", { sfx: 'chuckle' }, "Damn", "You know what happens when you look at me like that."],
     options: [ { label: "“What happens?”", next: 'flirt_what' }, { label: "“Kiss me before I change my mind.”", next: 'kiss1' }, { label: "“Call me something.”", next: 'flirt_call' } ] },
   flirt_what: { steps: ["Oh, you want me to say it out loud?", "Come here and find out.", { act: 'tease' }, "See? Dangerous."], then: 'flirt2' },
   flirt2: { steps: [], options: [ { label: "“Kiss me before I change my mind.”", next: 'kiss1' }, { label: "“Call me something.”", next: 'flirt_call' } ] },
@@ -1623,7 +1624,53 @@ nodes['hp_hall'] = { steps: [ "Look up — that ceiling is the actual sky. And a
 nodes['hp_platform'] = { steps: [ "Platform nine and three-quarters… we did run straight at the wall, didn’t we?", "Steam, trunks, owls — can you hear the whistle?" ], then: 'hp_idle' };
 nodes['hp_pitch'] = { steps: [ "Look at them fly! Somebody up there is chasing a tiny golden ball.", "I’d be a terrible player. But I’d catch you if you fell." ], then: 'hp_idle' };
 nodes['hp_common'] = { steps: [ "The fire’s already lit. This is the comfiest corner of the whole castle.", "Stay a while. Even the armchairs missed us." ], then: 'hp_idle' };
-nodes['hp_chamber'] = { steps: [ "Okay… this place is dripping with creepy. Stay close to me.", "Don’t worry — whatever’s in here, I’ll go first. Probably." ], then: 'hp_idle' };
+nodes['hp_chamber'] = { steps: [ "Okay… this place is dripping with creepy. Stay close to me.", "Don’t worry — whatever’s in here, I’ll go first. Probably." ], then: 'hp_idle' 
+};
+Object.assign(nodes, {
+  /* ============ the birthday journey ============ */
+  bday_soft: { steps: ["Come here… let me look at you.", { sfx: 'chuckle' }, "I swear I missed this face every single minute."],
+    options: [ { label: "“Then why are you staring like that?”", next: 'bday_invite' }, { label: "“Stop it… you’re making me blush.”", next: 'bday_invite' } ] },
+  bday_invite: { steps: [{ sfx: 'heh' }, "Listen… I want you to come for a long drive with me.", "Just you and me. Right now.", "Come on — let’s go."],
+    options: [ { label: "“A long drive? Where to?”", next: 'bday_inv2' }, { label: "“Right now? Like this?”", next: 'bday_inv2' }, { label: "“Okay… let’s go.”", next: 'bday_inv3' } ] },
+  bday_inv2: { steps: [{ sfx: 'hmm' }, "It’s a surprise. Trust me?", "Go on — put on something nice. I’ll do the same."],
+    options: [ { label: "“Okay… I trust you.”", next: 'bday_go' }, { label: "“Fine! Give me a minute.”", next: 'bday_go' } ] },
+  bday_inv3: { steps: [{ sfx: 'chuckle' }, "That’s my girl.", "Go on — put on something pretty. I’ll do the same."], then: 'bday_go' },
+  bday_go: { steps: [{ sfx: 'chime' }, "I’ll be right here.", { bday: 'journey' }] },
+  bday_resume: { steps: ["Come… let’s go back to where we stopped.", { sfx: 'chime' }, { bday: 'resume' }] },
+
+  bday_talk: { steps: ["Happy birthday, my love.", { sfx: 'chuckle' }, "Look at you… you are so beautiful.", "And I can’t do much for you… I live so far away from you.", "But this — this is the one thing I could do."],
+    options: [ { label: "“Things haven’t been going so well lately…”", next: 'bt_a' }, { label: "“I’m afraid sometimes… of losing you.”", next: 'bt_b' }, { label: "“I miss you so much.”", next: 'bt_c' } ] },
+  bday_talk_done: { steps: [{ sfx: 'chuckle' }, "Now…", "Let’s celebrate you. Properly.", { bday: 'celebrate' }] },
+  bday_reasons1: { steps: ["You know… you’ve asked me so many times why I love you.", { sfx: 'hmm' }, "I never had just one answer. I have a hundred.", "So today I want to tell you a hundred reasons why I love you.", "Look — the world is changing for you.", "Tap the shiny things that come to you. Each one holds a reason.", { bday: 'reasons' }] },
+  bday_final: { steps: ["That’s all hundred…", "And I’d still have so many more.", "Happy birthday, my love.", { bday: 'finale' }] },
+  bday_end: { steps: ["Happy birthday… again.", { sfx: 'chuckle' }, "I love you. More than all one hundred reasons put together.", "Come… let’s go home.", { bday: 'home' }] },
+  bday_after: { steps: ["That was the best day of my life.", { sfx: 'chuckle' }, "Thank you for letting me love you."],
+    options: [ { label: "“I love you too.”", next: 'love_back' }, { label: "“Come here.”", next: 'kiss1' } ] },
+  bt_a: { steps: ["Hey… come here. Look at me.", { sfx: 'sigh' }, "I know it hasn’t been easy. For both of us.", "But we’re still here, aren’t we? That counts for everything."],
+    options: [ { label: "“I’m afraid sometimes… of losing you.”", next: 'bt_ab' }, { label: "“I miss you so much.”", next: 'bt_ac' } ] },
+  bt_b: { steps: [{ sfx: 'hmm' }, "Don’t be afraid. I’m not going anywhere.", "I’d cross every mountain in the world to stay with you.", "Even this far apart… you’re the closest person to my heart."],
+    options: [ { label: "“Things haven’t been going so well lately…”", next: 'bt_ba' }, { label: "“I miss you so much.”", next: 'bt_bc' } ] },
+  bt_c: { steps: [{ sfx: 'sigh' }, "I miss you more than I know how to say.", "Every night I count the days until I can see you.", "I miss you so much — and that’s why this day had to be perfect."],
+    options: [ { label: "“Things haven’t been going so well lately…”", next: 'bt_ca' }, { label: "“I’m afraid sometimes… of losing you.”", next: 'bt_cb' } ] },
+  bt_ab: { steps: [{ sfx: 'hmm' }, "Don’t be afraid. I’m not going anywhere.", "I’d cross every mountain in the world to stay with you.", "Even this far apart… you’re the closest person to my heart."],
+    options: [ { label: "“I miss you so much.”", next: 'bt_abc' } ] },
+  bt_ac: { steps: [{ sfx: 'sigh' }, "I miss you more than I know how to say.", "Every night I count the days until I can see you.", "I miss you so much — and that’s why this day had to be perfect."],
+    options: [ { label: "“I’m afraid sometimes… of losing you.”", next: 'bt_acb' } ] },
+  bt_ba: { steps: ["Hey… come here. Look at me.", { sfx: 'sigh' }, "I know it hasn’t been easy. For both of us.", "But we’re still here, aren’t we? That counts for everything."],
+    options: [ { label: "“I miss you so much.”", next: 'bt_bac' } ] },
+  bt_bc: { steps: [{ sfx: 'sigh' }, "I miss you more than I know how to say.", "Every night I count the days until I can see you.", "I miss you so much — and that’s why this day had to be perfect."],
+    options: [ { label: "“Things haven’t been going so well lately…”", next: 'bt_bca' } ] },
+  bt_ca: { steps: ["Hey… come here. Look at me.", { sfx: 'sigh' }, "I know it hasn’t been easy. For both of us.", "But we’re still here, aren’t we? That counts for everything."],
+    options: [ { label: "“I’m afraid sometimes… of losing you.”", next: 'bt_cab' } ] },
+  bt_cb: { steps: [{ sfx: 'hmm' }, "Don’t be afraid. I’m not going anywhere.", "I’d cross every mountain in the world to stay with you.", "Even this far apart… you’re the closest person to my heart."],
+    options: [ { label: "“Things haven’t been going so well lately…”", next: 'bt_cba' } ] },
+  bt_abc: { steps: [{ sfx: 'sigh' }, "I miss you more than I know how to say.", "Every night I count the days until I can see you.", "I miss you so much — and that’s why this day had to be perfect."], then: 'bday_talk_done' },
+  bt_acb: { steps: [{ sfx: 'hmm' }, "Don’t be afraid. I’m not going anywhere.", "I’d cross every mountain in the world to stay with you.", "Even this far apart… you’re the closest person to my heart."], then: 'bday_talk_done' },
+  bt_bac: { steps: [{ sfx: 'sigh' }, "I miss you more than I know how to say.", "Every night I count the days until I can see you.", "I miss you so much — and that’s why this day had to be perfect."], then: 'bday_talk_done' },
+  bt_bca: { steps: ["Hey… come here. Look at me.", { sfx: 'sigh' }, "I know it hasn’t been easy. For both of us.", "But we’re still here, aren’t we? That counts for everything."], then: 'bday_talk_done' },
+  bt_cab: { steps: [{ sfx: 'hmm' }, "Don’t be afraid. I’m not going anywhere.", "I’d cross every mountain in the world to stay with you.", "Even this far apart… you’re the closest person to my heart."], then: 'bday_talk_done' },
+  bt_cba: { steps: ["Hey… come here. Look at me.", { sfx: 'sigh' }, "I know it hasn’t been easy. For both of us.", "But we’re still here, aren’t we? That counts for everything."], then: 'bday_talk_done' },
+});
 export const exchanges: Record<Act, { pool: string[]; many: string }> = {
   feed: { pool: ['rf1', 'rf2'], many: 'rf_many' }, hold: { pool: ['rhd1', 'rhd2'], many: 'rhd_many' },
   kiss: { pool: ['rk1', 'rk2', 'rk3'], many: 'rk_many' }, hug: { pool: ['rh1', 'rh2', 'rh3'], many: 'rh_many' },

@@ -244,6 +244,8 @@ const BEACH_SHORTS = ['#e6d6a0', '#d0c090', '#c8b878', '#e8d8b0', '#b8a870', '#f
 const BEACH_DRESSES = ['#f5ecdc', '#f0e0d0', '#e8d8c8', '#f8f0e0', '#e0d0c0', '#fff5e8', '#f0d8d0', '#e8e0f0'];
 const SWIM_BIKINI = ['#ee6f93', '#e85a80', '#ff7a9a', '#d04070', '#c85090', '#f060a0', '#ff5080', '#b03060', '#ff90b0', '#e04060', '#ff6a50', '#c060d0'];
 const SWIM_TRUNKS = ['#1f2430', '#2a3040', '#1a2030', '#243038', '#0e1820', '#2a2030', '#1a2830', '#302838', '#183040'];
+const MAXI_DRESSES = ['#b3264f', '#1f7a6d', '#6d3fa0', '#d4556a', '#2a5ea8', '#c2185b', '#127a8a'];
+const SMART_TOPS_HIM = ['#1c2a4a', '#243346', '#2a2438', '#1e3a3a'];
 const HAT_BANDS_HIM = ['#3a6ea5', '#2a5a90', '#4a7ab0', '#1a4a80', '#5a6a3a', '#6a3a4a'];
 const HAT_BANDS_HER = ['#ff7f7f', '#ff6a90', '#e07080', '#ff90a0', '#f0a070', '#d080b0'];
 
@@ -290,12 +292,13 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
   const gLive = get();
   REAL.on = gLive.look !== 'anime';
   const outfit = gLive.outfit, world = gLive.world, naked = gLive.naked;
-  const beach = outfit === 'beach', swim = outfit === 'swim', wed = outfit === 'wedding', hog = outfit === 'hogwarts';
+  const beach = outfit === 'beach', swim = outfit === 'swim', wed = outfit === 'wedding', hog = outfit === 'hogwarts', maxi = outfit === 'maxi';
   const seed = gLive.clothSeed ?? 1;
   // random palette per character + seed so colors change every world / outfit swap
   const palette = useMemo(() => {
     const rng = seeded(seed + i * 9973);
     if (hog) return { top: '#16161e', pants: '#1a1a22', hat: '#222222' };   // black school robes
+    if (maxi) return { top: long ? pick(rng, MAXI_DRESSES) : pick(rng, SMART_TOPS_HIM), pants: long ? '#fbfaf6' : '#14151b', hat: '#ffffff' };   // her: a new maxi dress, him: smart dark clothes
     if (wed) return { top: long ? '#fbfaf6' : '#17171c', pants: long ? '#fbfaf6' : '#121216', hat: '#ffffff' };   // bride in white, groom in a black suit
     if (swim || naked) {
       return {
@@ -316,7 +319,7 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
       pants: long ? pick(rng, CASUAL_PANTS_HER) : pick(rng, CASUAL_PANTS_HIM),
       hat: long ? pick(rng, HAT_BANDS_HER) : pick(rng, HAT_BANDS_HIM),
     };
-  }, [seed, i, swim, naked, beach, wed, hog, long, skin]);
+  }, [seed, i, swim, naked, beach, wed, hog, maxi, long, skin]);
   const top = palette.top, pants = palette.pants;
   const floral = useMemo(() => (beach && !long && !naked ? floralTex(seed) : null), [beach, long, naked, seed]);
   const d = i === 0 ? 1 : -1, b0 = useMemo(() => base(d), [d]), cur = useRef<P>({ ...b0 }), blinkAt = useRef(2 + i), corr = useRef(new THREE.Vector3()), lag = useRef({ y: 0, p: 0, r: 0 });
@@ -649,7 +652,7 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
   const skirtG = useMemo(() => new THREE.LatheGeometry([[0.14, 0.88], [0.17, 0.8], [0.24, 0.62], [0.34, 0.36], [0.46, 0.06], [0.56, -0.24], [0.64, -0.46], [0.66, -0.52]].map(([r, y]) => new THREE.Vector2(r, y)), 40), []);
   const fz = REAL.on ? (long ? 0.145 : 0.187) : (long ? 0.15 : 0.16);
   // wedding details on the chest: his white shirt, lapels, bow tie, buttons, pocket square — her pearl necklace and waist sash
-  const weddingChest = wed ? (long ? <>
+  const weddingChest = (wed || (maxi && long)) ? (long ? <>
     <mesh position={[0, 0.555, 0.035]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.1, 0.008, 8, 28]} /><meshStandardMaterial color="#f7f2ea" roughness={0.25} /></mesh>
     <mesh position={[0, 0.2, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[1.15, 0.78, 1]}><torusGeometry args={[REAL.on ? 0.142 : 0.16, 0.012, 8, 32]} /><meshStandardMaterial color="#e8d8c0" roughness={0.4} /></mesh>
   </> : <>
@@ -697,7 +700,7 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
   const limb = (s: 'n' | 'f') => {
     const ts = s === 'n' ? -d : d;
     // when undressed, whole arm is continuous skin (no top/skin color break)
-    const armC = naked || (wed && long) ? skin : top;   // bride: bare arms
+    const armC = naked || ((wed || maxi) && long) ? skin : top;   // bride: bare arms
     return (
     <group position={[(s === 'n' ? d : -d) * (long ? 0.27 : 0.315), 0.52, 0]} ref={o(s === 'n' ? 'armN' : 'armF')}>
       {/* shoulder ball — skin when undressed, matches sleeve when clothed */}
@@ -748,9 +751,9 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
           <mesh geometry={robeG} castShadow><meshStandardMaterial color="#16161e" roughness={0.85} side={THREE.DoubleSide} /></mesh>
           <mesh position={[0, -0.5, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.42, 0.018, 6, 36]} /><meshStandardMaterial color="#a81c1c" /></mesh>
         </>}
-        {wed && long && <>
+        {(wed || maxi) && long && <>
           <mesh geometry={skirtG} castShadow><meshStandardMaterial color={top} roughness={0.5} emissive={top} emissiveIntensity={0.06} side={THREE.DoubleSide} /></mesh>
-          <mesh geometry={skirtG} scale={[1.05, 1, 1.05]} position={[0, -0.02, 0]}><meshStandardMaterial color="#ffffff" roughness={0.6} transparent opacity={0.5} side={THREE.DoubleSide} depthWrite={false} /></mesh>
+          {wed && <mesh geometry={skirtG} scale={[1.05, 1, 1.05]} position={[0, -0.02, 0]}><meshStandardMaterial color="#ffffff" roughness={0.6} transparent opacity={0.5} side={THREE.DoubleSide} depthWrite={false} /></mesh>}
         </>}
         <TE p={[0, swim || naked ? 0.74 : 0.76, 0.02]} s={swim || naked ? (long ? [0.22, 0.12, 0.18] : [0.26, 0.14, 0.2]) : [0.25, 0.16, 0.19]} c={naked ? skin : pants} o={swim || naked ? 0.004 : 0} />
         {[0, 1].map(k => <group key={k} ref={hip[k]} position={[k ? 0.1 : -0.1, 0.73, 0.02]}>
@@ -775,13 +778,13 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
             {/* knee ball — skin when bare legs */}
             <TE p={[0, 0.02, 0]} s={[0.06, 0.06, 0.06]} c={naked || beach || swim ? skin : pants} o={0} />
             <TC p={[0, -0.32, 0]} r={long ? 0.058 : 0.068} l={0.52} c={naked || beach || swim ? skin : pants} o={0.006} />
-            <TE p={[0, -0.69, 0.07]} s={[0.075, 0.055, 0.14]} c={naked || swim ? skin : wed ? (long ? '#f7f1e8' : '#121216') : hog ? '#121216' : beach ? '#d9b27a' : '#fbf8f4'} o={0.006} />{!swim && !naked && (() => {
+            <TE p={[0, -0.69, 0.07]} s={[0.075, 0.055, 0.14]} c={naked || swim ? skin : maxi ? (long ? '#c9a46a' : '#0b0b0e') : wed ? (long ? '#f7f1e8' : '#121216') : hog ? '#121216' : beach ? '#d9b27a' : '#fbf8f4'} o={0.006} />{!swim && !naked && (() => {
             // slippers / sandals / shoes by world
             const isBeach = world === 'beach' || outfit === 'beach';
             const isGarden = world === 'garden' || world === 'fountain';
             const isKitchen = world === 'kitchen';
             const isShower = world === 'shower';
-            if (wed || hog) return <TE p={[0, -0.72, 0.07]} s={[0.078, 0.025, 0.142]} c={wed && long ? '#f1e8da' : '#0b0b0e'} />;   // polished shoes / white heels
+            if (wed || hog || maxi) return <TE p={[0, -0.72, 0.07]} s={[0.078, 0.025, 0.142]} c={maxi && long ? '#c9a46a' : wed && long ? '#f1e8da' : '#0b0b0e'} />;   // polished shoes / white heels
             if (isShower) return null; // barefoot in shower
             if (isBeach) {
               // open sandals
@@ -809,7 +812,7 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
           {swim && long && !naked && <>{[-1, 1].map(sx => <TE key={sx} p={[sx * 0.075, 0.43, 0.13]} s={[0.072, 0.062, 0.04]} c={pants} o={0.004} rot={[-0.2, sx * 0.3, sx * 0.25]} />)}<TE p={[0, 0.425, 0.158]} s={[0.018, 0.02, 0.015]} c={tl(pants, 0.8)} />
             <mesh position={[0, 0.57, 0.02]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 0.85, 1]}><torusGeometry args={[0.085, 0.005, 6, 24]} />{toon(pants)}</mesh></>}
           {swim && !long && !naked && <>{[-1, 1].map(sx => <TE key={sx} p={[sx * 0.075, 0.405, 0.15]} s={[0.075, 0.045, 0.02]} c={tl(skin, 0.88)} rot={[0, 0, sx * 0.1]} />)}<TE p={[0, 0.25, 0.16]} s={[0.012, 0.1, 0.01]} c={tl(skin, 0.86)} />{[0.31, 0.2, 0.09].map(ay => <TE key={ay} p={[0, ay, 0.158]} s={[0.07, 0.008, 0.01]} c={tl(skin, 0.88)} />)}</>}
-          {swim ? null : wed ? weddingChest : hog ? hogChest : long ? <><TE p={[-0.035, 0.5, 0.15]} s={[0.04, 0.03, 0.015]} c="#ff6f8f" rot={[0, 0, 0.5]} o={0.003} /><TE p={[0.035, 0.5, 0.15]} s={[0.04, 0.03, 0.015]} c="#ff6f8f" rot={[0, 0, -0.5]} o={0.003} /><TE p={[0, 0.5, 0.155]} s={[0.02, 0.02, 0.015]} c="#e04a6e" /></>
+          {swim ? null : (wed || (maxi && long)) ? weddingChest : hog ? hogChest : long ? <><TE p={[-0.035, 0.5, 0.15]} s={[0.04, 0.03, 0.015]} c="#ff6f8f" rot={[0, 0, 0.5]} o={0.003} /><TE p={[0.035, 0.5, 0.15]} s={[0.04, 0.03, 0.015]} c="#ff6f8f" rot={[0, 0, -0.5]} o={0.003} /><TE p={[0, 0.5, 0.155]} s={[0.02, 0.02, 0.015]} c="#e04a6e" /></>
             : <TE p={[0, 0.5, 0.15]} s={[0.025, 0.07, 0.012]} c={trim} />}
           <group ref={o('sh')} position={[d * (long ? 0.28 : 0.32), 0.56, 0]} /><group ref={o('hipF')} position={[-d * 0.2, 0.1, 0.07]} /><group ref={o('bk0')} position={[-0.2, 0.3, -0.13]} /><group ref={o('bk1')} position={[0.2, 0.3, -0.13]} />
           {limb('n')}{limb('f')}

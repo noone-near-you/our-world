@@ -7,7 +7,8 @@ import { get, set, useGame, subscribe } from '../state/store';
 import { registerActRunner, startHogwarts, startFountain, startProposal, secretHint, owlLanded } from '../story/engine';
 import type { Act } from '../story/script';
 import { radialTex } from './hpUtil';
-import { anch, tk, tkx, dsc, mood, wet, HEADW, BODY, CINE } from './anchors';
+import { anch, tk, tkx, dsc, mood, wet, HEADW, BODY, CINE, BD } from './anchors';
+import { BdaySet } from './bdayFilm';
 import { DiscoLights, PetalRain, BubbleBurst, BeachBall, Birds, Scorpions, Fireflies, Rain } from './Effects';
 import { BeachSet, PoolSet, SKY } from './BeachSet';
 import { ProposalSet } from './Proposal';
@@ -817,6 +818,7 @@ const CFG: Record<string, { bg: string; hemi: [string, string, number]; sun: [st
   kitchen: { bg: '#2b211a', hemi: ['#fff1d8', '#6a5a48', 1], sun: ['#ffe8c0', 1.2], lamp: 3, Set: KitchenSet },
   garden: { bg: '#bfe3f5', hemi: ['#fff6e0', '#6a8f4a', 1.15], sun: ['#fff0c8', 2.2], lamp: 0, Set: GardenSet },
   beach: { bg: '#6fc4f6', hemi: ['#f2f8ff', '#d9c28a', 1.25], sun: ['#fff4d8', 2.3], lamp: 0, Set: BeachSet },
+  bday: { bg: '#87b6e8', hemi: ['#ffffff', '#555566', 1.0], sun: ['#ffffff', 0], lamp: 0, Set: BdaySet },   // the birthday journey (opened from the opening conversation)
   hogwarts: { bg: '#3a2a5e', hemi: ['#c8b0e8', '#2a2438', 1.0], sun: ['#b8a8ff', 0], lamp: 0, Set: HogwartsSet },   // secret world (opened from the bedroom, never listed)
   fountain: { bg: '#0a1230', hemi: ['#9fb0e8', '#232844', 0.9], sun: ['#a8b8ff', 0], lamp: 0, Set: FountainSet },   // secret world (never listed)
   proposal: { bg: '#050a1c', hemi: ['#8fa0d8', '#232844', 0.9], sun: ['#a8b8ff', 0], lamp: 0, Set: ProposalSet },   // secret world (never listed in the world picker)
@@ -834,7 +836,7 @@ function Scene({ ctl }: { ctl: Ctl }) {
   useEffect(() => subscribe(() => tick(n => n + 1)), []);
   const g0 = get();
   const tod = g0.tod, world = g0.world, cfg = CFG[world] ?? CFG.bedroom;
-  const lit = world !== 'hogwarts' && world !== 'fountain' && world !== 'proposal';   // PERF: see the lights below
+  const lit = world !== 'hogwarts' && world !== 'fountain' && world !== 'proposal' && world !== 'bday';   // PERF: see the lights below
   const lampOn = g0.lamp, pose = g0.pose;
   const amb = useRef<THREE.AmbientLight>(null!), moon = useRef<THREE.DirectionalLight>(null!), tbl = useRef<THREE.PointLight>(null!);
   const rg = useRef({ bw: 0, sw: 0, hw: 0 }), fog = useRef(new THREE.Fog('#6fc4f6', 28, 80)), pfog = useRef(new THREE.Fog('#0a1230', 45, 150)), ffog = useRef(new THREE.Fog('#0a1230', 40, 150)), hfog = useRef(new THREE.Fog('#3a2a5e', 60, 260)), hemi = useRef<THREE.HemisphereLight>(null!), lamp = useRef<THREE.PointLight>(null!), sun = useRef<THREE.DirectionalLight>(null!), st = useRef({ x: 1.9, lx: 0.6 }), bg = useRef(new THREE.Color());
@@ -882,6 +884,7 @@ function Scene({ ctl }: { ctl: Ctl }) {
     const liveAct = !!ctl.current.act && T - ctl.current.t0 < ACTS[ctl.current.act].dur;
     tkx.ba = D(tkx.ba, onOut && pz === 'rest' && !liveAct ? 1.05 : 0.55, 2.5, dt);
     if (onB) { bg.current.copy(SKY.day).lerp(SKY.dusk, tkx.d).lerp(NIGHT_BG, tk.v); scene.background = bg.current; fog.current.color.copy(bg.current); scene.fog = fog.current; sun.current.color.set('#fff4d8').lerp(new THREE.Color('#ff9a55'), tkx.d); sun.current.intensity *= 1 - 0.45 * tkx.d; hemi.current.intensity *= 1 - 0.25 * tkx.d; }
+    else if (worldNow === 'bday') { const L0 = CINE.look; if (L0) { scene.background = bg.current.copy(L0.bg); scene.fog = hfog.current; hfog.current.color.copy(L0.bg); hfog.current.near = L0.near; hfog.current.far = L0.far; } }
     else if (worldNow === 'hogwarts') { scene.background = bg.current.copy(hp.bg); scene.fog = hfog.current; hfog.current.color.copy(hp.bg); hfog.current.near = hp.near; hfog.current.far = hp.far; }
     else if (worldNow === 'fountain') { scene.background = bg.current.copy(fx.bg); scene.fog = ffog.current; ffog.current.color.copy(fx.bg); ffog.current.near = fx.near; ffog.current.far = fx.far; }
     else if (worldNow === 'proposal') { scene.background = bg.current.set('#050a1c'); scene.fog = pfog.current; }
@@ -902,6 +905,7 @@ function Scene({ ctl }: { ctl: Ctl }) {
       if (worldNow === 'beach' && scene.fog) (scene.fog as THREE.Fog).color.copy(bg.current);
     }
     if (worldNow === 'hogwarts') { hemi.current.color.copy(hp.hemi); hemi.current.intensity *= hp.light; }
+    if (worldNow === 'bday' && CINE.look) { hemi.current.color.copy(CINE.look.hemi); hemi.current.intensity = CINE.look.light * 0.55; }
     if (worldNow === 'fountain') { hemi.current.color.copy(fx.hemi); hemi.current.intensity *= fx.light; }   // wish fountain: the light follows the wish
     // pool disco mode: dim the room so the coloured lights stand out
     dsc.v = D(dsc.v, worldNow === 'pool' && g.disco ? 1 : 0, 4, dt);
@@ -922,7 +926,7 @@ function Scene({ ctl }: { ctl: Ctl }) {
     const beachCamX = onB ? L(L(st.current.x, -0.5, bb), 2.6, R2.sw) : L(L(st.current.x, -0.5, bb), 3.4, R2.sw);
     cam.position.set(beachCamX, L(L(onP ? 2.6 : 2.6, 5.0, bb) - 0.3 * R2.bw, 2.5, R2.sw), L(camZ, 3.8, R2.sw));
     cam.lookAt(beachLookX, L(L(1.2, 1.15, bb) + 0.5 * R2.bw, 1.05, R2.sw), beachLookZ);
-    if (worldNow === 'hogwarts' && CINE.on) {   // the opening film / broom flight: the director drives the camera
+    if ((worldNow === 'hogwarts' || worldNow === 'bday') && CINE.on) {   // the opening film / broom flight / birthday journey: the director drives the camera
       const f0 = CINE.cam.fov; propFov = asp >= 1.6 ? f0 : Math.min(86, f0 * 1.6 / asp);
       cam.fov = propFov; cam.far = 3000; cam.position.copy(CINE.cam.pos); cam.lookAt(CINE.cam.look);
     } else if (worldNow === 'hogwarts') {   // secret magic-school world: every area has its own camera
@@ -960,6 +964,11 @@ function Scene({ ctl }: { ctl: Ctl }) {
     anch.him = { x: L(baseHim.x, h0.x, useH), y: L(baseHim.y, h0.y, useH) };
     anch.her = { x: L(baseHer.x, h1.x, headOk(1) ? R2.hw : 0), y: L(baseHer.y, h1.y, headOk(1) ? R2.hw : 0) };
     anch.mid = { x: (anch.him.x + anch.her.x) / 2, y: Math.min(anch.him.y, anch.her.y) + 30 };
+    if (worldNow === 'bday') for (let i = 0; i < 10; i++) {   // where the tappable reason items are on the screen
+      const o = BD.s[i]; if (!BD.v[i]) { o.on = false; continue; }
+      _v.copy(BD.t[i]).project(cam); o.on = _v.z < 1 && Math.abs(_v.x) < 1.4 && Math.abs(_v.y) < 1.4; o.x = (_v.x + 1) / 2 * size.width; o.y = (1 - _v.y) / 2 * size.height;
+      o.k = Math.max(0.55, Math.min(1.7, 7 / Math.max(1, cam.position.distanceTo(BD.t[i]))));
+    }
   });
   return (<>
     <AdaptiveQuality />
@@ -980,6 +989,7 @@ function Scene({ ctl }: { ctl: Ctl }) {
       {world === 'proposal' && <ProposalSet />}
       {world === 'fountain' && <FountainSet />}
       {world === 'hogwarts' && <HogwartsSet />}
+      {world === 'bday' && <BdaySet />}
       {world === 'shower' && <ShowerSet />}
     </group>
     <PoolClothes />

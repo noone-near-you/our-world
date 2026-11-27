@@ -7,6 +7,7 @@ import { setAmbientWorld, startAmbientIfNeeded, setShowerWater, setIntimateAudio
 import { pauseMusic, resumeMusic, stopMusic, playSlot, WORLD_SONGS } from '../audio/music';
 import { BODY, FX } from '../worlds/anchors';
 import { runHpCinema } from './hpCinema';
+import { bdayStep, bdayAbort } from './bday';
 import { stopHpAudio } from '../audio/hpAudio';
 import { HP_CLIPS, playHpClip, stopHpClip } from '../audio/hpClips';
 import { setHpScore } from '../audio/hpAudio';
@@ -109,6 +110,7 @@ export async function play(id: string): Promise<void> {
     }
     else if ('wishes' in s) { await fountainWishes(my); if (my !== token) return; }
     else if ('hogwarts' in s) { await startHogwarts(); return; }
+    else if ('bday' in s) { void bdayStep(s.bday); return; }
     else if ('ring' in s) {
       set({ line: '', options: [], ringBox: 'closed' });
       await new Promise<void>(r => { ringRes = r; });
@@ -275,10 +277,11 @@ const WORLD_REPLAY: Record<string, string> = {
 };
 function leaveProposal() {
   endProposalAudio(); set({ fireworks: false, ringBox: '', ringOpen: false, wish: '', wishUi: '' });
+  if (get().world === 'bday') { bdayAbort(); stopMusic(); }
   if (get().world === 'hogwarts') { stopMusic(); stopHpAudio(); set({ cine: false, cineCh: '', cineText: '', cineWho: '' }); } else resumeMusic();   // the magic-school soundtrack ends when she leaves
 }
 export async function goWorld(id: string, _opts?: { silent?: boolean }) {
-  if ((get().world === 'proposal' || get().world === 'fountain' || get().world === 'hogwarts') && id !== get().world) leaveProposal();
+  if ((get().world === 'proposal' || get().world === 'fountain' || get().world === 'hogwarts' || get().world === 'bday') && id !== get().world) leaveProposal();
     // same world (not bedroom) → again + replay instead of re-arriving
   if (get().world === id && id !== 'bedroom' && WORLD_REPLAY[id] && get().gfHere) {
     token++; release?.();

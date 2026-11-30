@@ -128,7 +128,7 @@ function WorldIcons() {
     <button key={i} type="button" title={`${name} · ${per[i]}/10`} aria-label={`${name}, ${per[i]} of 10 reasons`} disabled={locked && i !== cur} aria-current={i === cur ? 'true' : undefined}
       className={`bw${i === cur ? ' cur' : ''}${per[i] >= 10 ? ' done' : per[i] > 0 ? ' part' : ''}`} onClick={() => bdayJump(i)}>{e}</button>)}</div>);
 }
-/** top-left: leave the road / palace story and go straight to the reason worlds */
+/** top-left: leave the road / palace story and go straight to the reason worlds_ */
 function SkipBtn() {
   const bd = useGame(g => g.bd);
   if (!['house', 'drive', 'loop', 'meadow', 'hall'].includes(bd)) return null;

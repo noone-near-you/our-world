@@ -17,7 +17,14 @@ export type Act = 'hug' | 'kiss' | 'tease' | 'slap' | 'flower' | 'feed' | 'hold'
 export type Step = string | { thought: string } | { act: Act } | { sfx: Sfx } | { gf: 'enter' } | { tod: 'morning' | 'afternoon' | 'evening' | 'night' } | { wait: number }
   | { lamp: boolean } | { pose: Game['pose'] } | { sleepy: number } | { skip: string; ms?: number; intimate?: boolean } | { scene: boolean }
   | { dress: 'casual' | 'beach' | 'swim'; caption?: string; pose?: Game['pose'] } | { set: Partial<Game> } | { go: string } | { tone: 'soft' | 'tease' } | { ring: true } | { wishes: true } | { hogwarts: true } | { bday: string };
-import { bdayPending, bdayInProgress } from './reasons';
+import { bdayPending, bdayInProgress, bdayDone, bdayReplayDue, markReplayAsked } from './reasons';
+/** the long ride: he offers it once per meeting (a meeting starts every time she walks in / arrives in a world), after 2-3 ordinary exchanges.
+ *  asked: already offered this meeting · chats: how many answers she has given so far · need: 2 or 3 · resume: the node to continue with if she says "not right now" */
+export const ride = { asked: false, chats: 0, need: 2, resume: '', restore: null as null | { options: Opt[]; line: string; kind: 'say' | 'thought' } };
+export const rideReset = () => { ride.asked = false; ride.chats = 0; ride.need = 2 + (Math.random() < 0.5 ? 1 : 0); ride.resume = ''; ride.restore = null; };
+/** her birthday surprise is still ahead (or on offer again): every time she walks in and sits, he starts with the birthday talk */
+const bdayGreetDue = () => bdayInProgress() || bdayPending() || bdayReplayDue();
+const bdayOffer = () => { if (ride.asked || !(bdayInProgress() || bdayPending() || bdayReplayDue())) return false; ride.asked = true; return true; };
 export interface Node { steps: Step[]; options?: Opt[]; then?: string; route?: (g: Game) => string | undefined }
 
 export const nodes: Record<string, Node> = {
@@ -52,11 +59,11 @@ export const nodes: Record<string, Node> = {
     { thought: "I hope she walks in soon. Nights feel longer without her." } ], then: 'start_enter' },
 
   // she walks in (also used after lonely world-hopping)
-  start_enter: { route: g =>
+  start_enter: { route: g => { rideReset(); if (bdayGreetDue()) return 'bday_enter'; return (
     g.tod === 'morning' ? 'start_enter_morning' :
     g.tod === 'evening' ? 'start_enter_evening' :
     g.tod === 'night' ? 'start_enter_night' :
-    'start_enter_afternoon',
+    'start_enter_afternoon'); },
     steps: [] },
 
   start_enter_morning: { steps: [
@@ -105,7 +112,7 @@ export const nodes: Record<string, Node> = {
     { thought: "Please babe… just come in." } ], then: 'start_enter' },
 
 
-  soft: { route: () => (bdayInProgress() ? 'bday_resume' : bdayPending() ? 'bday_soft' : undefined), steps: ["Come sit.", "I was thinking about your face the whole time.", "Especially your lips.", "They look soft today."],
+  soft: { steps: ["Come sit.", "I was thinking about your face the whole time.", "Especially your lips.", "They look soft today."],
     options: [ { label: "“Kiss me then.”", next: 'kiss1' }, { label: "“You’re staring again.”", next: 'soft_tease' }, { label: "“Tell me how your day was.”", next: 'day' } ] },
   soft_tease: { steps: [{ sfx: 'heh' }, "Guilty.", { sfx: 'shy' }, "Can you blame me?"],
     options: [ { label: "“Then kiss me.”", next: 'kiss1' }, { label: "“Tell me how your day was.”", next: 'day' } ] },
@@ -116,84 +123,35 @@ export const nodes: Record<string, Node> = {
   okay: { steps: [{ sfx: 'agree' }, "…Okay. Your usual short reply.", "I know what that “okay” really means."], then: 'day' },
   kiss2: { steps: ["Again? Greedy.", { sfx: 'chuckle' }, "…I’m not complaining.", { act: 'kiss' }, { sfx: 'heh' }, "Okay. That one was for me."], then: 'day' },
 
-  day: { route: g => !g.flowerTold ? 'flower_story' : undefined, steps: ["With you, my day always become spicy.",{sfx: 'boylaugh'}, "How was your day?", { sfx: 'breath' }, "You look a little quiet.", "Everything okay?"],
+  day: { steps: ["With you, my day always become spicy.",{sfx: 'boylaugh'}, "How was your day?", { sfx: 'breath' }, "You look a little quiet.", "Everything okay?"],
     options: [ { label: "“A bit stressed… just need you.”", next: 'comfort' }, { label: "“It was okay. I kept thinking about tasting you.”", next: 'think_kiss' }, { label: "“I’m fine. You look cute today.”", next: 'cute' } ] },
   comfort: { steps: [{ sfx: 'heh' }, "Come here.", "Lie on me.", "You don’t have to carry it alone.", "I’m right here.", { act: 'hug' }, { sfx: 'uhh' }], then: 'where' },
   think_kiss: { steps: ["Oh, so we were thinking the same thing.", { sfx: 'heh' }, "Come here girl.", { act: 'kiss' }, "Better?"], then: 'where' },
   cute: { steps: ["Cute? …Say that again.", { sfx: 'shy' }, "I’m blushing. Don’t look at me."], then: 'where' },
 
-  where: { route: g => !g.flowerTold ? 'flower_story_w' : g.tod === 'night' ? 'where_night' : undefined,
-    steps: ["Want to stay in bed with me?", "Or should we go somewhere else for a bit?",
-      { thought: "A little white owl keeps passing that window. I swear it knows something." },
-      { thought: "And the rose beside the lamp… it glows whenever you’re near." }],
+  where: { route: g => bdayOffer() ? 'bday_ask' : g.tod === 'night' ? 'where_night' : undefined,
+    steps: ["Want to stay in bed with me?", "Or should we go somewhere else for a bit?"],
     options: [ { label: "“Stay here… under the blanket with me.”", next: 'cuddle' },
       { label: "“I’m hungry… let’s cook something together.”", world: 'kitchen' },
       { label: "“Let’s go outside somewhere.”", next: 'out_ask' },
       { label: "“I feel sticky… shower with me?”", next: 'shower_plan' },
-      { label: "“Take me back to the bedroom.”", world: 'bedroom' },
-      { label: "“Wait… what’s with that owl and the rose?”", next: 'hint_secrets' } ] },
+      { label: "“Take me back to the bedroom.”", world: 'bedroom' } ] },
 
-  // ---- hints about the two little secrets hidden in the bedroom ----
-  hint_secrets: { steps: [
-    { sfx: 'heh' }, "You noticed too?",
-    "There’s a little white owl that visits our window sometimes. It reminds me of platforms. Letters. A school hidden in the clouds.",
-    { thought: "If it ever drops something for you, don’t ignore it. Just saying." },
-    "And the rose by the lamp — it opens up the second you walk in, and glows like gold.",
-    "I didn’t buy it. But it makes me think about one very important question I haven’t asked yet.",
-    { thought: "If a rose is sitting right there, someone should probably touch it." },
-    "Anyway. Maybe the room is trying to tell us something.",
-    { sfx: 'chuckle' }, "Curious little things, aren’t they?" ],
-    then: 'where' },
-
-  // ---- the rose that blooms for her (told once, the first time they get to decide where to go) ----
-  flower_story: { steps: [
-    { set: { flowerTold: true } },
-    "Wait. Look at the rose by the lamp.", { sfx: 'heh' },
-    "It opened the second you walked in. Did you notice?",
-    "Nobody watered it. Nobody touched it. It just… bloomed.",
-    "Let me tell you a little story.",
-    "There was once a flower that never bloomed. Not in the spring, not in the sun, not for anyone.",
-    "It waited, quietly, for a very long time.",
-    "Then one day a girl walked into the room… and it opened. On its own. No reason, no reminder.",
-    "The whole room turned to gold around it.", { sfx: 'breath' },
-    "I want to give you that flower, babe.",
-    "A flower that blooms on its own by your grace, and shines like gold whenever you’re near.",
-    { thought: "Because that’s exactly what you do to everything around me." } ],
-    options: [ { label: "“You’re making me blush…”", next: 'flower_blush' }, { label: "“Then it’s mine. Keep it glowing.”", next: 'flower_mine' } ] },
-  flower_blush: { steps: [{ sfx: 'shy' }, "Good. Stay blushing. It suits the gold."], then: 'day' },
-  flower_mine: { steps: [{ sfx: 'chuckle' }, "Always. As long as you keep walking into this room."], then: 'day' },
-
-  // ---- the white owl that brings a Hogwarts letter to the window ----
-  owl_letter: { steps: [
-    { sfx: 'breath' }, "Wait… did you see that?!",
-    "A little white owl was just outside the window. It dropped something — right there by your feet." ],
-    options: [ { label: "“Is that from Hogwarts?!”", next: 'owl_b' }, { label: "“What is that…?”", next: 'owl_b' } ] },
-  owl_b: { steps: [
-    "It’s an envelope. And it says Hogwarts on it, babe.", { sfx: 'heh' },
-    "Hogwarts… delivered by owl. That’s not just a letter. That’s something magical.",
-    "Go on. Check it." ],
-    options: [ { label: "“Let’s check it!”", next: 'owl_go' }, { label: "“Maybe later…”", next: 'owl_later' } ] },
-  owl_go: { steps: [ "Hold my hand. I have a feeling we’re about to go somewhere very far away.", { hogwarts: true } ] },
-  owl_later: { steps: [ "Okay. It’ll wait for you.", { thought: "The letter keeps glowing on the floor. Tap it whenever you’re ready." } ], then: 'where' },
-  owl_letter2: { steps: [
-    { sfx: 'heh' }, "Look — the little white owl is back at our window.",
-    "Another letter from Hogwarts, right by your feet. It’s an invitation, babe.",
-    "Should we go again?" ],
-    options: [ { label: "“Yes, let’s go again!”", next: 'owl_go2' }, { label: "“Not right now…”", next: 'owl_later2' } ] },
-  owl_go2: { steps: [ "Then hold my hand. Hogwarts is waiting for us.", { hogwarts: true } ] },
-  owl_later2: { steps: [ "Okay. The owl will keep the invitation safe.", { thought: "If it stays unanswered, I bet it comes back later." } ], then: 'where' },
+  // ---- the white owl's letter: nothing is said when it lands. Only if SHE taps the letter does he ask (a side exchange: afterwards the old conversation simply goes on) ----
+  owl_ask: { steps: [ { sfx: 'heh' }, "Oh… another letter from Hogwarts.", "I guess we visited there before… wanna go again?" ],
+    options: [ { label: "“Yes, let’s go again!”", next: 'owl_go' }, { label: "“Not right now…”", next: 'owl_no' } ] },
+  owl_go: { steps: [ { sfx: 'chime' }, "Then hold my hand. Hogwarts is waiting for us.", { hogwarts: true } ] },
+  owl_no: { steps: [ { sfx: 'chuckle' }, "Okay. The owl will keep the letter safe." ], then: '@resume' },
 
   where_night: { steps: [
     "It’s late…",
     "Outside can wait until tomorrow.",
-    "Want to stay in with me? Kitchen, shower… or just this bed.",
-    { thought: "The rose by the lamp glows like a little gold lantern at night. Or maybe I’m imagining it." } ],
+    "Want to stay in with me? Kitchen, shower… or just this bed." ],
     options: [
       { label: "“Stay here under the blanket.”", next: 'cuddle' },
       { label: "“I’m hungry… kitchen?”", world: 'kitchen' },
       { label: "“Shower with me.”", next: 'shower_plan' },
-      { label: "“I still want to go outside.”", next: 'out_night' },
-      { label: "“Wait… what’s with that owl and the rose?”", next: 'hint_secrets' } ] },
+      { label: "“I still want to go outside.”", next: 'out_night' } ] },
 
   where2: { steps: ["Where to?"], options: [
     { label: "“The kitchen… I’m getting hungry.”", world: 'kitchen' },
@@ -847,7 +805,7 @@ export const nodes: Record<string, Node> = {
   bed_off: { steps: [{ lamp: false }, { tod: 'night' }, { sfx: 'heh' }, "There. Just the moonlight now."], then: 'sleep_night' },
   bed_on: { steps: [{ tod: 'night' }, { sfx: 'hm' }, "Okay. I’ll leave it on until you drift off."], then: 'sleep_night' },
 
-  flirt: { route: () => (bdayInProgress() ? 'bday_resume' : bdayPending() ? 'bday_soft' : undefined), steps: ["You’re looking at me like that again.", { sfx: 'chuckle' }, "Damn", "You know what happens when you look at me like that."],
+  flirt: { steps: ["You’re looking at me like that again.", { sfx: 'chuckle' }, "Damn", "You know what happens when you look at me like that."],
     options: [ { label: "“What happens?”", next: 'flirt_what' }, { label: "“Kiss me before I change my mind.”", next: 'kiss1' }, { label: "“Call me something.”", next: 'flirt_call' } ] },
   flirt_what: { steps: ["Oh, you want me to say it out loud?", "Come here and find out.", { act: 'tease' }, "See? Dangerous."], then: 'flirt2' },
   flirt2: { steps: [], options: [ { label: "“Kiss me before I change my mind.”", next: 'kiss1' }, { label: "“Call me something.”", next: 'flirt_call' } ] },
@@ -1630,21 +1588,73 @@ Object.assign(nodes, {
   /* ============ the birthday journey ============ */
   bday_soft: { steps: ["Come here… let me look at you.", { sfx: 'chuckle' }, "I swear I missed this face every single minute."],
     options: [ { label: "“Then why are you staring like that?”", next: 'bday_invite' }, { label: "“Stop it… you’re making me blush.”", next: 'bday_invite' } ] },
-  bday_invite: { steps: [{ sfx: 'heh' }, "Listen… I want you to come for a long drive with me.", "Just you and me. Right now.", "Come on — let’s go."],
-    options: [ { label: "“A long drive? Where to?”", next: 'bday_inv2' }, { label: "“Right now? Like this?”", next: 'bday_inv2' }, { label: "“Okay… let’s go.”", next: 'bday_inv3' } ] },
+  // the ride: asked right after they have talked and kissed (see `where`). If she says no, the old conversation simply goes on.
+  bday_ask: { route: () => { if (bdayInProgress()) return 'bday_ask_resume'; if (bdayDone()) { markReplayAsked(); return 'bday_ask_again'; } return 'bday_invite'; }, steps: [] },
+  // she has already finished it once: the ride is offered again (once per visit)
+  bday_ask_again: { steps: [{ sfx: 'heh' }, "Hey… remember our long ride?", "Come with me again? Just you and me."],
+    options: [ { label: "“Yes… take me again.”", next: 'bday_inv3' }, { label: "“Not right now…”", next: 'bday_no' } ] },
+  bday_invite: { steps: [{ sfx: 'heh' }, "Hey… listen.", "I want you to come for a long ride with me.", "Just you and me. Right now.", "Come on — let’s go."],
+    options: [ { label: "“A long ride? Where to?”", next: 'bday_inv2' }, { label: "“Okay… let’s go.”", next: 'bday_inv3' }, { label: "“Not right now…”", next: 'bday_no' } ] },
   bday_inv2: { steps: [{ sfx: 'hmm' }, "It’s a surprise. Trust me?", "Go on — put on something nice. I’ll do the same."],
-    options: [ { label: "“Okay… I trust you.”", next: 'bday_go' }, { label: "“Fine! Give me a minute.”", next: 'bday_go' } ] },
+    options: [ { label: "“Okay… I trust you.”", next: 'bday_go' }, { label: "“Fine! Give me a minute.”", next: 'bday_go' }, { label: "“Not right now…”", next: 'bday_no' } ] },
+  bday_ask_resume: { steps: [{ sfx: 'hmm' }, "Hey… we never finished our little ride.", "Come back with me? We were so close."],
+    options: [ { label: "“Yes, let’s go back.”", next: 'bday_resume' }, { label: "“Not right now…”", next: 'bday_no' } ] },
+  bday_no: { steps: [{ sfx: 'chuckle' }, "Okay… no rush.", "The ride will wait for you. It always will."], then: '@ride' },
   bday_inv3: { steps: [{ sfx: 'chuckle' }, "That’s my girl.", "Go on — put on something pretty. I’ll do the same."], then: 'bday_go' },
-  bday_go: { steps: [{ sfx: 'chime' }, "I’ll be right here.", { bday: 'journey' }] },
+  bday_skip: { steps: [{ bday: 'resume' }] },
+  // she chooses how they ride: his car, or his sports bike
+  bday_go: { steps: [{ sfx: 'hmm' }, "One more thing… how do you want to ride?", "My car — just us, the windows open, music on…", "Or on the back of my bike — wind in your hair, holding on tight to me?"],
+    options: [ { label: "“The car… let’s take the car.”", next: 'bday_go_car' }, { label: "“The bike! Let me hold on to you.”", next: 'bday_go_bike' } ] },
+  bday_go_car: { steps: [{ sfx: 'chime' }, "The car it is. I’ll be right here.", { bday: 'journey' }] },
+  bday_go_bike: { steps: [{ sfx: 'chuckle' }, "Hold on tight, then. I’ll be right here.", { sfx: 'chime' }, { bday: 'journey_bike' }] },
   bday_resume: { steps: ["Come… let’s go back to where we stopped.", { sfx: 'chime' }, { bday: 'resume' }] },
 
   bday_talk: { steps: ["Happy birthday, my love.", { sfx: 'chuckle' }, "Look at you… you are so beautiful.", "And I can’t do much for you… I live so far away from you.", "But this — this is the one thing I could do."],
     options: [ { label: "“Things haven’t been going so well lately…”", next: 'bt_a' }, { label: "“I’m afraid sometimes… of losing you.”", next: 'bt_b' }, { label: "“I miss you so much.”", next: 'bt_c' } ] },
-  bday_talk_done: { steps: [{ sfx: 'chuckle' }, "Now…", "Let’s celebrate you. Properly.", { bday: 'celebrate' }] },
+  bday_talk_done: { steps: [{ sfx: 'sigh' }, "Come here, my love…", { act: 'hug' }, "I wish I could hold you like this every single day.", { sfx: 'hmm' }, "Look at me…", { act: 'kiss' }, { sfx: 'mm' }, "Mmm… happy birthday.", { sfx: 'chuckle' }, "Now…", "Let’s celebrate you. Properly.", { bday: 'celebrate' }] },
   bday_reasons1: { steps: ["You know… you’ve asked me so many times why I love you.", { sfx: 'hmm' }, "I never had just one answer. I have a hundred.", "So today I want to tell you a hundred reasons why I love you.", "Look — the world is changing for you.", "Tap the shiny things that come to you. Each one holds a reason.", { bday: 'reasons' }] },
   bday_final: { steps: ["That’s all hundred…", "And I’d still have so many more.", "Happy birthday, my love.", { bday: 'finale' }] },
-  bday_end: { steps: ["Happy birthday… again.", { sfx: 'chuckle' }, "I love you. More than all one hundred reasons put together.", "Come… let’s go home.", { bday: 'home' }] },
-  bday_after: { steps: ["That was the best day of my life.", { sfx: 'chuckle' }, "Thank you for letting me love you."],
+  bday_end: { steps: ["Happy birthday, my love…", { sfx: 'chuckle' }, "I love you. More than all one hundred reasons put together.", "Do you want to go… home? Our home?"],
+    options: [ { label: "“Yes… take me home.”", next: 'bday_end_go' }, { label: "“Just a little longer…”", next: 'bday_end_wait' }, { label: "“Show me the sakura again…”", next: 'bday_end_replay' } ] },
+  bday_end_replay: { steps: [{ sfx: 'chuckle' }, "Again? Anything for you, my love.", "Look up… it’s starting.", { bday: 'finale_replay' }] },
+  bday_end_go: { steps: ["Come here, my love…", { sfx: 'smile' }, { bday: 'home' }] },
+  bday_end_wait: { steps: [{ sfx: 'sigh' }, "Then we stay. As long as you want — I’m not going anywhere."], then: 'bday_end_ask' },
+  bday_end_ask: { steps: ["Shall we go home now, my love?"],
+    options: [ { label: "“Yes… take me home.”", next: 'bday_end_go' }, { label: "“Just a little longer…”", next: 'bday_end_wait' }, { label: "“Show me the sakura again…”", next: 'bday_end_replay' } ] },
+  /* ---- every time she walks in and sits: the birthday talk, then the ride ---- */
+  bday_enter: { steps: [{ sfx: 'step' }, { wait: 500 }, { gf: 'enter' }, "There you are…", { sfx: 'heh' }, "Come… sit here with me."], then: 'bday_sp' },
+  bday_sp: { steps: [{ wait: 600 }, { sfx: 'hmm' }, "Hey… tell me something.", "Isn’t this day very special?"],
+    options: [ { label: "“Why? What’s special about today?”", next: 'bday_sp_why' }, { label: "“Hmm… I don’t know.”", next: 'bday_sp_dk' } ] },
+  bday_sp_why: { steps: [{ sfx: 'chuckle' }, "You really don’t know? Look at me…"], then: 'bday_sp_ang' },
+  bday_sp_dk: { steps: [{ sfx: 'heh' }, "You don’t know? Seriously?", "Okay… let me tell you."], then: 'bday_sp_ang' },
+  bday_sp_ang: { steps: [{ sfx: 'hmm' }, "Of course today is special.", { wait: 400 }, "Today is the day an angel was born in this world."],
+    options: [ { label: "“Aww… *smiles*  you’re so sweet.”", next: 'bday_hb' }, { label: "“Stop it… you’re making me blush.”", next: 'bday_hb' }, { label: "“Wait… are you talking about me?”", next: 'bday_hb' } ] },
+  bday_hb: { steps: [{ sfx: 'smile' }, "Yes… you. Only you.", { wait: 400 }, "Happy birthday, my love.", { sfx: 'chuckle' }, "Come here…", { act: 'hug' }, "I wish I could hold you like this every single day."],
+    options: [ { label: "“I miss you so much…”", next: 'bday_hb_m' }, { label: "“Don’t let go… kiss me.”", next: 'bday_hb_k' } ] },
+  bday_hb_m: { steps: [{ sfx: 'sigh' }, "I know, my love. I know.", "Every day apart makes a day like this count more.", "Look at me…", { act: 'kiss' }, { sfx: 'mm' }, "Mmm… happy birthday."], then: 'bday_ask_go' },
+  bday_hb_k: { steps: [{ sfx: 'heh' }, "Is that what the birthday girl wants?", "Then close your eyes…", { act: 'kiss' }, { sfx: 'mm' }, "Mmm… happy birthday, my love."], then: 'bday_ask_go' },
+  // after the birthday talk he asks for the ride (this meeting's ride question is now done, so it is not asked a second time)
+  bday_ask_go: { route: () => { ride.asked = true; ride.resume = 'where'; if (bdayInProgress()) return 'bday_ask_resume'; if (bdayDone()) { markReplayAsked(); return 'bday_ask_again'; } return 'bday_invite'; }, steps: [] },
+
+  /* ---- back home after the sakura ending ---- */
+  bday_after: { steps: ["We’re home…", { sfx: 'sigh' }, { wait: 500 }, "So tell me, my love… how was this surprise?"],
+    options: [ { label: "“It was really nice. Thank you.”", next: 'bday_re_n' }, { label: "“It was perfect… like a fairytale with you.”", next: 'bday_re_r' },
+      { label: "“I felt so close to you today… I never wanted it to end.”", next: 'bday_re_i' }, { label: "“Mmm… why don’t you come here and I’ll thank you properly 😏”", next: 'bday_re_s' } ] },
+  bday_re_n: { steps: [{ sfx: 'chuckle' }, "I’m so glad you liked it.", "Seeing you smile… that was all I wanted."], then: 'bday_letter' },
+  bday_re_r: { steps: [{ sfx: 'smile' }, "A fairytale…", "Then I’m the luckiest prince alive.", "Because I got to spend it with my princess."], then: 'bday_letter' },
+  bday_re_i: { steps: [{ sfx: 'sigh' }, "Come here…", { act: 'hug' }, "I felt it too. Every second. My heart was racing the whole day.", "You’re the closest thing to home I’ve ever had."], then: 'bday_letter' },
+  bday_re_s: { steps: [{ sfx: 'heh' }, "Oh… is that so?", "Come here then, birthday girl…", { act: 'kiss' }, { sfx: 'mm' }, "Careful… that kiss was only the beginning of the thank-you.", { sfx: 'chuckle' }, "But first… behave a little."], then: 'bday_letter' },
+  bday_letter: { steps: [{ wait: 400 }, { sfx: 'hmm' }, "Wait… there’s one more thing.", "I have written something for you."],
+    options: [ { label: "“Ohh… a letter?”", next: 'bday_lt_ask' }, { label: "“I don’t wanna read anything… I’m so tired.”", next: 'bday_lt_tired' } ] },
+  bday_lt_ask: { steps: [{ sfx: 'smile' }, "Yes… a letter. Every word is for you.", "Do you want to read it right now… or later?"],
+    options: [ { label: "“Right now. I want to read it.”", next: 'bday_lt_now' }, { label: "“Later… I’ll read it when I’m rested.”", next: 'bday_lt_later' } ] },
+  bday_lt_tired: { steps: [{ sfx: 'sigh' }, "Okay, my love… you’ve had such a long day.", "Then rest. I’ll keep it safe for you.", "Read it whenever your heart is ready."], then: 'bday_lt_later_go' },
+  bday_lt_now: { steps: [{ sfx: 'chuckle' }, "Then sit close to me…", "And read it slowly.", { bday: 'letter_now' }] },
+  bday_lt_later: { steps: [{ sfx: 'smile' }, "Of course. Then let me give it to you to keep…"], then: 'bday_lt_later_go' },
+  bday_lt_later_go: { steps: [{ bday: 'letter_later' }] },
+  bday_lt_after: { steps: [{ wait: 500 }, { sfx: 'smile' }, "I meant every single word.", "Every one of them."], then: 'bday_best' },
+  bday_lt_later_after: { steps: [{ sfx: 'chuckle' }, "It’s yours now. Read it whenever you miss me.", "And listen to my voice while you do."], then: 'bday_best' },
+  bday_best: { steps: ["That was the best day of my life.", { sfx: 'chuckle' }, "Thank you for letting me love you."],
     options: [ { label: "“I love you too.”", next: 'love_back' }, { label: "“Come here.”", next: 'kiss1' } ] },
   bt_a: { steps: ["Hey… come here. Look at me.", { sfx: 'sigh' }, "I know it hasn’t been easy. For both of us.", "But we’re still here, aren’t we? That counts for everything."],
     options: [ { label: "“I’m afraid sometimes… of losing you.”", next: 'bt_ab' }, { label: "“I miss you so much.”", next: 'bt_ac' } ] },
@@ -1702,7 +1712,3 @@ mk('pb2', ["And there’s light again.", "Shame. The dark was kind of nice."], [
   ["“Now I can see you.”", ["Careful. I’m not ready for that.", "…Okay, look. I’m smiling."]]]);
 export const lampPool = { off: ['pc1', 'pc2', 'pc3'], on: ['pb1', 'pb2'] };
 
-// the rose story normally plays at "how was your day?" (ends back there); if she reaches "where to?" without passing it, the same story ends at 'where'
-nodes['flower_story_w'] = { ...nodes['flower_story'], options: [ { label: "“You’re making me blush…”", next: 'flower_blush_w' }, { label: "“Then it’s mine. Keep it glowing.”", next: 'flower_mine_w' } ] };
-nodes['flower_blush_w'] = { ...nodes['flower_blush'], then: 'where' };
-nodes['flower_mine_w'] = { ...nodes['flower_mine'], then: 'where' };

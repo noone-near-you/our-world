@@ -9,7 +9,7 @@ build/
 # env / secrets
 .env
 .env.*
-!.env.example
+.env.example
 
 # logs / cache
 *.log
@@ -27,3 +27,13 @@ Thumbs.db
 public/music
 # public/sfx
 public/ambient
+
+# ===== PRIVATE — only for her. NEVER commit these (only the ENCRYPTED public/vault/*.bin go to GitHub) =====
+private/
+public/letter/*.pdf
+public/letter/*.mp3
+public/letter/*.aac
+public/letter/*.m4a
+public/reasons/voice/*
+!public/reasons/voice/README*
+*.aac

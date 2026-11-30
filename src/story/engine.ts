@@ -1,5 +1,6 @@
 import { get, set, type Opt, type Game } from '../state/store';
-import { nodes, exchanges, lampPool, type Act } from './script';
+import { nodes, exchanges, lampPool, ride, rideReset, type Act } from './script';
+import { bdayPending, bdayInProgress, bdayReplayDue } from './reasons';
 import { sfx, setSfxMuted, startMoanLoop, stopMoanLoop } from '../audio/audio';
 import { playSoftMusic, onWorldChange, onSongUserPicked, getSongName } from '../audio/music';
 import { hpPreloadScore } from '../audio/hpAudio';
@@ -236,6 +237,10 @@ export async function play(id: string): Promise<void> {
     }
       }
   if (my !== token) return;
+  if (n.then === '@ride') {
+    if (ride.restore) { const r = ride.restore; ride.restore = null; ride.resume = ''; set({ busy: false, options: r.options, line: r.line, kind: r.kind, lineKey: get().lineKey + 1 }); return; }   // asked at a pause between side chats: give back what was on screen
+    const back = ride.resume && nodes[ride.resume] ? ride.resume : 'where'; ride.resume = ''; return play(back);
+  }
   if (n.then) return play(n.then);
   set({ options: n.options ?? [] });
   // in the secret worlds his last line doesn't hang there forever: after a few moments it fades into a quiet "....."
@@ -308,6 +313,7 @@ export async function goWorld(id: string, _opts?: { silent?: boolean }) {
       fade: 1,
     });
     if (get().world !== id) set({ world: id });
+    rideReset();   // a new meeting: after 2-3 ordinary exchanges he will offer the long ride again
     setAmbientWorld(id);
     setShowerWater(false);
     onWorldChange(id);
@@ -452,10 +458,13 @@ export async function startFountain() {
   play('fountain_1');
 }
 
-/** the white owl's letter has just landed on the bedroom floor: he reacts (see the owl_* nodes in script.ts) */
-export function owlLanded(first: boolean) {
-  const g = get(); if (g.world !== 'bedroom' || g.busy || g.scene || g.paused || g.intro !== 'done') return;
-  play(first ? 'owl_letter' : 'owl_letter2');
+/** she tapped the owl's letter on the bedroom floor: a little side question — "wanna go to Hogwarts again?". Yes → the magic-school world;
+ *  no → he lets it go and the conversation carries on exactly where it was. (Nothing at all is said when the letter merely lands.) */
+export function owlLetterTapped() {
+  const g = get(); if (entering || g.world !== 'bedroom' || g.busy || sideOn || g.scene || g.paused || g.intro !== 'done' || !g.started) return;
+  keep = { options: g.options, line: g.line, kind: g.kind }; sideOn = true; set({ busy: true, options: [], line: '' });
+  try { sfx('chime'); } catch { /* */ }
+  void side('owl_ask');
 }
 
 // ---- the secret magic-school world: opened by tapping the Hogwarts letter the white owl drops in the bedroom (see Bedroom.tsx) ----
@@ -522,7 +531,13 @@ export function toggleSeason() {
 let sideOn = false, keep: { options: Opt[]; line: string; kind: 'say' | 'thought' } = { options: [], line: '', kind: 'say' };
 const counts: Record<Act, number> = { hug: 0, kiss: 0, tease: 0, slap: 0, flower: 0, feed: 0, hold: 0 };
 const sideTap = () => new Promise<void>(r => { sideRel = () => { sideRel = null; r(); }; });
-function resume() { sideOn = false; sideRel = null; set({ busy: false, options: keep.options, line: keep.line, kind: keep.kind, lineKey: get().lineKey + 1 }); }
+function resume() {
+  sideOn = false; sideRel = null; set({ busy: false, options: keep.options, line: keep.line, kind: keep.kind, lineKey: get().lineKey + 1 });
+  // a hug / kiss / lamp / song chat is part of their talk too. If the ride is due, he asks now — at this natural pause (before this, only
+  // button answers were counted, so someone who mostly used the side buttons could wait a very long time to be asked)
+  ride.chats++;
+  if (keep.options.length && rideDue()) { ride.asked = true; ride.resume = '@keep'; ride.restore = { options: keep.options, line: keep.line, kind: keep.kind }; void play('bday_ask'); }
+}
 async function side(id: string) {
   if (id === '@resume' || !nodes[id]) return resume();
   const n = nodes[id]; set({ options: [] });
@@ -530,6 +545,7 @@ async function side(id: string) {
     if (!sideOn) return;
     if (typeof s === 'string') { set({ line: s, kind: 'say', lineKey: get().lineKey + 1 }); await sideTap(); if (!sideOn) return; }
     else if ('sfx' in s) sfx(s.sfx);
+    else if ('hogwarts' in s) { sideOn = false; sideRel = null; await startHogwarts(); return; }
   }
   if (id === 'music_no') set({ openSongPanel: true });
   if (n.then) return side(n.then);
@@ -566,9 +582,20 @@ export async function commentOnSong() {
 // register once
 onSongUserPicked(() => { commentOnSong(); });
 
+/** is it time for the long ride? (once per meeting, after 2-3 ordinary exchanges, never inside the secret worlds or in the middle of an intimate moment) */
+function rideDue(next?: string) {
+  const g = get();
+  if (ride.asked || ride.chats < ride.need || !g.gfHere || g.scene || g.naked || g.showerOn || g.pose === 'bed' || g.paused) return false;
+  if (['hogwarts', 'fountain', 'proposal', 'bday'].includes(g.world)) return false;
+  if (next && /^bday_/.test(next)) return false;
+  return bdayInProgress() || bdayPending() || bdayReplayDue();
+}
 export async function pick(o: Opt) {
+  if (o.fn) { set({ options: [] }); o.fn(); return; }   // a custom answer (the magic-button chat) handles itself
   if (sideOn) { set({ options: [] }); return side(o.next ?? '@resume'); }
   set({ options: [] });
+  if (!o.world) ride.chats++;
+  if (!o.world && rideDue(o.next)) { ride.asked = true; ride.resume = o.next ?? 'where'; return play('bday_ask'); }
   if (o.world === 'beach' && get().outfit !== 'beach' && get().outfit !== 'swim') return play('out_ask');
   if (o.world) {
     if (READY.includes(o.world)) {
@@ -583,16 +610,23 @@ export async function pick(o: Opt) {
   }
   await play(o.next ?? 'hub');
 }
+/** play ONE action (hug / kiss …) without a side conversation — for when a chat line talks about it and it has to really happen (the birthday magic buttons) */
+export async function doAct(a: Act): Promise<boolean> {
+  const g = get(); if (g.busy || sideOn || g.scene || !g.gfSeated || g.bdChit) return false;
+  set({ busy: true, options: [], line: '' });
+  try { await runAct(a); } finally { set({ busy: false }); }
+  return true;
+}
 // The permanent side buttons work any time she is seated.
 export async function rail(a: Act) {
-  const g = get(), hog = g.world === 'hogwarts';   // in the magic-school world a lingering thought bubble must not block the buttons
+  const g = get(), hog = g.world === 'hogwarts' || g.world === 'bday';   // in the magic-school world a lingering thought bubble must not block the buttons
   if (g.busy || sideOn || g.scene || (g.pose !== 'sit' && !(hog && g.pose === 'stand')) || !g.gfSeated || (g.kind === 'thought' && g.line && !hog)) return;
   keep = hog && g.kind === 'thought' ? { options: g.options, line: '', kind: 'say' } : { options: g.options, line: g.line, kind: g.kind }; sideOn = true; set({ busy: true, options: [], line: '' });
   await runAct(a);  // sfx from ACTS.ev at contact time
   const now = Date.now(); if (now - seqAt > 120000) seq = [];
   seqAt = now; seq = [...seq, a].slice(-4);
   const hit = SECRETS.find(x => seq.length === x.seq.length && seq.every((v, k) => v === x.seq[k]));
-  if (hit && get().world !== 'proposal' && get().world !== 'fountain') { seq = []; sideOn = false; sideRel = null; set({ busy: false }); hit.start(); return; }
+  if (hit && get().world !== 'proposal' && get().world !== 'fountain' && get().world !== 'bday') { seq = []; sideOn = false; sideRel = null; set({ busy: false }); hit.start(); return; }
   const c = ++counts[a], ex = exchanges[a], id = c >= 4 && c % 2 === 0 ? ex.many : ex.pool[(c - 1) % ex.pool.length];
   side(id);
 }

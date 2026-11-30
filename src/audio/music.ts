@@ -15,7 +15,31 @@ import { mediaUrl } from './media';
  */
 export type Song = { name: string; file: string };
 
+/** ===== VOLUME of every birthday theme: 0 (silent) … 1 (full). Kept LOW to start with — raise a world's number if its song is too quiet. =====
+ *  Reason worlds:  r1 … r10      (the other scenes use `default`) */
+export const BDAY_THEME_VOLUME: Record<string, number> = {
+  default: 0.05,
+  sakura: 0.06,   // the sakura ending
+  bedroom: 0.06, outside: 0.06, hall: 0.06,   // inside the house · outside (house → drive → valley → palace) · the palace hall
+  r1: 0.06, r2: 0.06, r3: 0.06, r4: 0.06, r5: 0.06, r6: 0.06, r7: 0.06, r8: 0.06, r9: 0.06, r10: 0.06,
+};
+const bdTheme = (id: string): Song[] => [{ name: 'Theme', file: `/music/birthday/${id}.mp3` }, { name: 'Track 2', file: '' }, { name: 'Track 3', file: '' }, { name: 'Track 4', file: '' }];
+/** volume for whatever is playing now (a birthday scene → BDAY_THEME_VOLUME, every other world → 0.05) */
+const volFor = (world: string) => world === 'bday' ? (BDAY_THEME_VOLUME[themeKey(get().bd)] ?? BDAY_THEME_VOLUME.default) : 0.05;
+const slots4 = (): Song[] => [{ name: 'Track 1', file: '' }, { name: 'Track 2', file: '' }, { name: 'Track 3', file: '' }, { name: 'Track 4', file: '' }];
 export const WORLD_SONGS: Record<string, Song[]> = {
+  /* ===== BIRTHDAY JOURNEY — one theme list per scene: put your mp3 in public/music/birthday/ and fill `name` + `file` (empty file = slot hidden).
+   *  Slot 1 of a scene starts by itself when the scene begins. A scene with no file falls back to the `bday` list below, then to the built-in romantic music.
+   *  Scenes: house · drive · meadow · hall · r1 … r10 (the ten reason worlds, in order) · sakura · night · home */
+  bday: slots4(),
+  /* the way out — TWO themes: INSIDE the house (the bedroom, while she changes) and OUTSIDE (the house → the drive → the valley → up to the palace: ONE theme that keeps playing,
+   * it does not restart at every scene). The palace hall has its own. Files in public/music/birthday/ : bedroom.mp3 · outside.mp3 · hall.mp3 */
+  bday_bedroom: bdTheme('bedroom'), bday_outside: bdTheme('outside'), bday_hall: bdTheme('hall'),
+  /* the ten REASON WORLDS — one theme each. Drop the mp3 in public/music/birthday/ with exactly these names (or change `file`).
+   * (empty `file: ''` = that world uses the built-in romantic music instead; a listed file that is missing = silence in that world) */
+  bday_r1: bdTheme('r1'), bday_r2: bdTheme('r2'), bday_r3: bdTheme('r3'), bday_r4: bdTheme('r4'), bday_r5: bdTheme('r5'),
+  bday_r6: bdTheme('r6'), bday_r7: bdTheme('r7'), bday_r8: bdTheme('r8'), bday_r9: bdTheme('r9'), bday_r10: bdTheme('r10'),
+  bday_sakura: bdTheme('sakura'), bday_night: slots4(), bday_home: slots4(),
   // Secret magic-school world — add your own tracks: put the mp3 files in public/music/hogwarts/ and fill in `name` + `file`
   // (slot 1 starts automatically when she enters; empty `file` = slot hidden).
   hogwarts: [
@@ -87,6 +111,9 @@ function ensure() {
 }
 
 /** Warm the cache for every song in a world so the next pick starts instantly */
+/** these birthday scenes all use the ONE outside theme */
+const OUTSIDE = ['house', 'drive', 'loop', 'meadow'];
+export const themeKey = (bd: string) => (OUTSIDE.includes(bd) ? 'outside' : bd || 'bedroom');
 export function preloadWorldSongs(world: string) {
   const list = getSongsFor(world);
   for (const song of list) {
@@ -122,8 +149,11 @@ export function getMusicSlot() { return currentSlot; }
 export function getMusicWorld() { return currentWorld; }
 
 export function getSongsFor(world: string): Song[] {
+  if (world === 'bday') { const own = WORLD_SONGS['bday_' + themeKey(get().bd)]; if (own?.some(x => x.file)) return own; return WORLD_SONGS.bday?.some(x => x.file) ? WORLD_SONGS.bday : WORLD_SONGS.bedroom; }
   return WORLD_SONGS[world] ?? WORLD_SONGS.bedroom;
 }
+/** does this birthday scene have a theme of your own (its own list, or the shared `bday` list)? */
+export function bdayHasTheme(): boolean { const own = WORLD_SONGS['bday_' + themeKey(get().bd)]; return !!(own?.some(x => x.file) || WORLD_SONGS.bday?.some(x => x.file)); }
 
 export function getSongName(world: string, slot: number): string {
   const list = getSongsFor(world);
@@ -169,7 +199,7 @@ export function playSlot(world: string, slot: number, force = true) {
       a.src = src;
     }
     a.currentTime = 0;
-    a.volume = 0.05;
+    a.volume = volFor(world);
     // wait briefly for CDN buffer so play doesn't start silent / delayed
     waitReady(a, 1800).then(() => {
       if (currentSlot !== idx || currentWorld !== world) return; // user already switched
@@ -214,8 +244,13 @@ function notifySongPicked() {
   try { songPickHook?.(); } catch { /* */ }
 }
 
+/** called the moment SHE picks a song from the music panel (the birthday world uses it to switch its own background theme off) */
+const chooseHooks: ((world: string) => void)[] = [];
+export function onUserChoseSong(fn: (world: string) => void) { chooseHooks.push(fn); }
+
 export function chooseSong(slot: number) {
   const w = get().world || 'bedroom';
+  for (const h of chooseHooks) { try { h(w); } catch { /* */ } }
   const by = { ...(get().musicSlotByWorld ?? {}), [w]: slot };
   set({ musicSlotByWorld: by, musicWanted: true });
   playSlot(w, slot, true);
@@ -237,4 +272,18 @@ export function stopMusic() {
 /** True while a song is actively playing (for UI animation). */
 export function isMusicActivelyPlaying(): boolean {
   return !!(started && audio && !audio.paused && !muted);
+}
+
+/** fade the current song out gently, then stop it (used when a scene's short theme should melt away) */
+export function fadeOutMusic(ms = 1800): Promise<void> {
+  return new Promise<void>(resolve => {
+    const a = audio;
+    if (!a || a.paused) { resolve(); return; }
+    const v0 = a.volume, t0 = Date.now();
+    const iv = window.setInterval(() => {
+      const u = Math.min(1, (Date.now() - t0) / ms);
+      try { a.volume = Math.max(0, v0 * (1 - u)); } catch { /* */ }
+      if (u >= 1) { clearInterval(iv); try { a.pause(); } catch { /* */ } try { a.volume = v0; } catch { /* */ } stopMusic(); resolve(); }
+    }, 50);
+  });
 }

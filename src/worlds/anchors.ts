@@ -14,7 +14,7 @@ export const wet = { v: 0 };   // 0 = dry, 1 = rainy weather (dims light, greys 
 
 /** The opening film of the magic-school world. The film director (HogwartsCinema) writes everything here every frame;
  *  the camera, the two characters and the NPCs just obey it while CINE.on is true. */
-export type CinePose = { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; walk: boolean; sit: boolean; fly: boolean; talk: boolean; vis: boolean; pose?: Record<string, number> };
+export type CinePose = { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; walk: boolean; sit: boolean; fly: boolean; talk: boolean; vis: boolean; acts?: boolean; pose?: Record<string, number>; grip?: { x: number; y: number; z: number }[] };
 const cp = (): CinePose => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, walk: false, sit: false, fly: false, talk: false, vis: true });
 export type NpcPose = { x: number; y: number; z: number; yaw: number; walk: boolean; vis: boolean; act: string; sit: boolean; sc: number };
 export type CineLook = { bg: THREE.Color; hemi: THREE.Color; light: number; near: number; far: number };
@@ -26,6 +26,7 @@ export const CINE = {
   look: null as CineLook | null,
   lights: null as CineLights | null,   // the two scene lights (colour, position, strength) when the film sets its own
   t: 0,            // seconds since the current chapter began
+  actLive: false,   // a hug / kiss from the side buttons is playing (set by the rig, read by the directors)
   trainSpeed: 0, doorOpen: 0, flash: 0,   // used by the ported train / station scenes
   npc: {} as Record<string, NpcPose>,
   speaker: '',     // npc id (or 'him' / 'her') who is talking right now
@@ -45,4 +46,6 @@ export const BD = {
   s: Array.from({ length: 10 }, () => ({ x: 0, y: 0, k: 1, on: false })),
 };
 /** one-shot effects the birthday scenes read: fireworks (0 off, 1 mixed, 2 hearts), petals / confetti (0..1), palace dome opening (0..1), sakura bloom (0..1) */
-export const BDFX = { fw: 0, petals: 0, confetti: 0, dome: 0, sakura: 0, kiss: 0 };
+export const BDFX: Record<string, number> = { fw: 0, petals: 0, confetti: 0, dome: 0, sakura: 0, kiss: 0, party: 0, shower: 0, night: 0, angels: 0,
+  /* world magic (buttons on the left): each goes 0 → 1 → 0 by itself */
+  rain: 0, rainbow: 0, birds: 0, snow: 0, lanterns: 0, candles: 0, feathers: 0, balloons: 0, fairies: 0, fireflies: 0, kites: 0, stars: 0, leap: 0, wave: 0, glow: 0, spell: 0, jelly: 0 };

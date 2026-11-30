@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { get, set, useGame, inFullscreen, type Game } from '../state/store';
+import { SECRET_QUESTIONS } from '../secretQuestions';
 import { play, pick, rail, tap, toggleLamp, goWorld, syncRealTime, ringTap, startProposal, startFountain, startHogwarts, chooseWish, coinTapped, goHpArea, toggleSeason } from '../story/engine';
-import { BdayUi } from './BdayUi';
-import { bdayStep } from '../story/bday';
+import { BdayUi, LetterUi } from './BdayUi';
+import { bdayStep, bdaySkipAll } from '../story/bday';
 import { resetProg, saveProg } from '../story/reasons';
 import { skipHpCinema } from '../story/hpCinema';
 import type { Act } from '../story/script';
@@ -132,7 +133,8 @@ function His() {
     const tx = anch.him.x;
     const ty = anch.him.y - 10;
     // must be on-screen and not near legs (legs are lower half)
-    const valid = tx > 8 && tx < W - 8 && ty > 40 && ty < H * 0.62;
+    // (in the birthday worlds the camera moves a lot: any real position is fine — it is clamped onto the screen below, so his bubble never stays hidden)
+    const valid = get().world === 'bday' ? Number.isFinite(tx) && Number.isFinite(ty) && (tx !== 0 || ty !== 0) : tx > 8 && tx < W - 8 && ty > 40 && ty < H * 0.62;
     if (!valid) {
       if (!smooth.current.ready) return;
     } else if (!smooth.current.ready) {
@@ -510,28 +512,20 @@ function Intro() {
         <button onClick={() => {
           unlockAudio();
           document.documentElement.requestFullscreen?.().then(() => (screen.orientation as any).lock?.('landscape')).catch(() => {});
-          set({ soundOn: true, intro: 'welcome' });
+          set({ soundOn: true, intro: 'security' });
           blip(440);
           setAmbientWorld('bedroom'); startAmbientIfNeeded();   // inside the tap: starts at once
         }}>Tap to begin</button>
         <button className="ghost" onClick={() => {
-          set({ soundOn: false, intro: 'welcome' });
+          set({ soundOn: false, intro: 'security' });
         }}>Without sound</button>
       </div>
     );
   }
 
-  if (intro === 'welcome') {
-    return (
-      <div className="intro-screen" onClick={() => { blip(520); set({ intro: 'story' }); }}>
-        <div className="welcome-anim">
-          <p className="welcome-line">Welcome to our world,</p>
-          <p className="welcome-line accent">my lady!</p>
-        </div>
-        <p className="intro-hint">tap to continue</p>
-      </div>
-    );
-  }
+  if (intro === 'security') return <SecurityGate />;
+
+  if (intro === 'welcome') return <WelcomeScreen />;
 
   if (intro === 'story') {
     return (
@@ -559,6 +553,36 @@ function Intro() {
   }
 
   return null;
+}
+
+/** the secret questions: edit src/secretQuestions.ts  (a .env with VITE_SEC_Q1/A1… replaces them) */
+const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, '').replace(/\s+/g, ' ').trim();
+function secrets(): { q: string; a: string[] }[] {
+  const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env, fromEnv: { q: string; a: string[] }[] = [];
+  for (const n of [1, 2, 3, 4, 5]) { const q = env[`VITE_SEC_Q${n}`], a = env[`VITE_SEC_A${n}`]; if (q && a) fromEnv.push({ q, a: a.split('|').map(norm).filter(Boolean) }); }
+  if (fromEnv.length) return fromEnv;
+  return SECRET_QUESTIONS.filter(x => x.q && x.a.length).map(x => ({ q: x.q, a: x.a.map(norm).filter(Boolean) }));
+}
+function SecurityGate() {
+  const qs = useRef(secrets()).current, [i, setI] = useState(0), [val, setVal] = useState(''), [bad, setBad] = useState(false), [ok, setOk] = useState(false), inp = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (!qs.length) set({ intro: 'welcome' }); }, [qs.length]);
+  useEffect(() => { if (!ok) inp.current?.focus(); }, [i, bad, ok]);
+  if (!qs.length) return null;
+  const submit = () => {
+    if (!val.trim() || ok) return;
+    if (qs[i].a.includes(norm(val))) { blip(560); setVal(''); setBad(false); if (i + 1 >= qs.length) { setOk(true); blip(700); setTimeout(() => blip(880), 160); setTimeout(() => set({ intro: 'welcome' }), 2300); } else setI(i + 1); }
+    else { blip(200); setBad(true); setVal(''); setI(0); }
+  };
+  return (
+    <div className="gate intro-gate security">
+      {ok ? <div className="sec-unlocked"><div className="sec-heart">♥</div><p className="eyebrow">Unlocked… ♥</p></div> : <>
+        <p className="eyebrow">{bad ? 'Not allowed… this world is only for one person. Try again.' : `A little secret · ${i + 1} of ${qs.length}`}</p>
+        <p className="sec-q">{qs[i].q}</p>
+        <input ref={inp} className={`sec-in${bad ? ' shake' : ''}`} value={val} onChange={e => { setVal(e.target.value); setBad(false); }} onKeyDown={e => { if (e.key === 'Enter') submit(); }} autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="your answer" />
+        <button onClick={submit}>Unlock</button>
+      </>}
+    </div>
+  );
 }
 
 function useOpenSongPanel(setOpen: (v: boolean) => void) {
@@ -644,6 +668,41 @@ function ShowerToggle() {
   );
 }
 
+/** "Welcome to our world": its own full-screen page (solid night-sky background, not the bedroom), fades away by itself after ~3 s and steps into the bedroom */
+function WelcomeScreen() {
+  const [out, setOut] = useState(false), go = useRef(false);
+  const enter = () => {
+    if (go.current) return; go.current = true; blip(520);
+    const tod = syncRealTime(), titleMap = { morning: 'Bedroom · Morning', afternoon: 'Bedroom · Afternoon', evening: 'Bedroom · Evening', night: 'Bedroom · Night' } as const;
+    set({ intro: 'done', started: true, title: titleMap[tod] });
+    setAmbientWorld('bedroom'); startAmbientIfNeeded();
+    setTimeout(() => set({ title: '' }), 2200); setTimeout(() => play('start'), 2400);
+  };
+  useEffect(() => { const a = setTimeout(() => setOut(true), 2500), b = setTimeout(enter, 3200); return () => { clearTimeout(a); clearTimeout(b); }; }, []);
+  return (
+    <div className={`wlc${out ? ' out' : ''}`} onClick={enter}>
+      <div className="wlc-stars" aria-hidden>{Array.from({ length: 46 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, top: `${(i * 53) % 100}%`, animationDelay: `${(i % 7) * 0.4}s`, width: `${1 + (i % 3)}px`, height: `${1 + (i % 3)}px` }} />)}</div>
+      <div className="wlc-rise" aria-hidden>{Array.from({ length: 22 }, (_, i) => <i key={i} style={{ left: `${(i * 4.7 + 3) % 100}%`, animationDelay: `${(i % 8) * 0.25}s`, animationDuration: `${2.6 + (i % 4) * 0.5}s`, fontSize: `${12 + (i % 4) * 6}px`, color: ['#ff7fa8', '#ffb3cf', '#ffd27f', '#ff9ec4'][i % 4] }}>♥</i>)}</div>
+      <div className="wlc-orb" aria-hidden />
+      <div className="wlc-ring" aria-hidden />
+      <svg className="wlc-heart" viewBox="0 0 100 90" aria-hidden><defs><linearGradient id="wlg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffd1e3" /><stop offset="1" stopColor="#ff6f9f" /></linearGradient></defs><path d="M50 82 C12 52 6 28 22 14 C34 4 46 10 50 22 C54 10 66 4 78 14 C94 28 88 52 50 82Z" /></svg>
+      <div className="wlc-text">
+        <p className="wlc-1">Welcome to our world,</p>
+        <p className="wlc-2">my Ishu <span>♥</span></p>
+        <p className="wlc-3">made only for you</p>
+      </div>
+    </div>
+  );
+}
+
+/** top right, beside the mute button, only inside the reason worlds: skip every remaining reason and watch the finale (asks twice so it is never pressed by accident) */
+function BdSkipAll() {
+  const world = useGame(g => g.world), bd = useGame(g => g.bd), [sure, setSure] = useState(false);
+  useEffect(() => { if (!sure) return; const t = setTimeout(() => setSure(false), 3200); return () => clearTimeout(t); }, [sure]);
+  if (world !== 'bday' || !/^r\d+$/.test(bd)) return null;
+  return <button type="button" className={`music-btn bd-skipall${sure ? ' sure' : ''}`} aria-label="Skip all reasons and go to the finale" title="Skip all the reasons → the finale" onClick={() => { blip(360); if (!sure) { setSure(true); return; } setSure(false); bdaySkipAll(); }}>{sure ? 'Tap again to skip ⏭' : 'Skip all ⏭'}</button>;
+}
+
 function MusicBar() {
   const muted = useGame(g => g.musicMuted);
   const slot = useGame(g => g.musicSlot);
@@ -707,7 +766,7 @@ export function Hud() {
   const { started, title, busy, gfSeated, fade, world, lamp, pose, scene, caption, sleepy, intro, disco, tint, rain, look, cine, hpArea } = useGame(g => g);
   useZzz(sleepy >= 1);
   // acts need them seated & free; lamp stays available anytime in bedroom
-  const actsLocked = busy || !gfSeated || (pose !== 'sit' && pose !== 'bed' && !(world === 'hogwarts' && pose === 'stand')) || scene;
+  const actsLocked = busy || !gfSeated || (pose !== 'sit' && pose !== 'bed' && !((world === 'hogwarts' || world === 'bday') && pose === 'stand')) || scene;
   const lampLocked = scene; // only during blackout / transition
   const showUi = started && intro === 'done' && !title;
   const secret = world === 'proposal' || world === 'fountain';
@@ -717,7 +776,7 @@ export function Hud() {
   useEffect(() => { if (showUi && /[?&]fountain\b/.test(window.location.search)) startFountain(); }, [showUi]);
   useEffect(() => { if (showUi && /[?&]hogwarts\b/.test(window.location.search)) startHogwarts(); }, [showUi]);
   // testing links (not shown anywhere): ?bday=reset clears her saved progress · ?bday=go starts the birthday journey · ?bday=reasons opens the reasons directly · ?bday=100 jumps to the finale
-  useEffect(() => { if (!showUi) return; const m = /[?&]bday(?:=(\w+))?/.exec(window.location.search); if (!m) return; const v = m[1] || 'go'; if (v === 'reset') { resetProg(); return; } if (v === 'go') { resetProg(); void bdayStep('journey'); } else if (v === 'reasons') { saveProg({ stage: 'reasons', opened: 0 }); void bdayStep('resume'); } else if (v === '100') { saveProg({ stage: 'reasons', opened: 100 }); void bdayStep('resume'); } }, [showUi]);
+  useEffect(() => { if (!showUi) return; const m = /[?&]bday(?:=(\w+))?/.exec(window.location.search); if (!m) return; const v = m[1] || 'go'; if (v === 'reset') { resetProg(); return; } if (v === 'go') { resetProg(); void bdayStep('journey'); } if (v === 'bike') { resetProg(); void bdayStep('journey_bike'); } else if (v === 'reasons') { saveProg({ stage: 'reasons', opened: 0 }); void bdayStep('resume'); } else if (v === '100') { saveProg({ stage: 'reasons', opened: 100 }); void bdayStep('resume'); } }, [showUi]);
 
   return (<>
     <ExitGuard />
@@ -725,6 +784,7 @@ export function Hud() {
     {showUi && !cine && <HogBar />}
     <CineOverlay />
     {showUi && world === 'bday' && <BdayUi />}
+    {showUi && <LetterUi />}
     {world === 'hogwarts' && !cine && <LetterCard />}
     {intro !== 'done' && <Intro />}
     <div className="fade" style={{ opacity: fade }} onClick={() => { if (fade > 0.5) set({ fade: 0 }); }} />
@@ -733,8 +793,8 @@ export function Hud() {
     {showUi && !cine && <>
       <His /><Her />
       <div className="topbar">
-        <ShowerToggle /><MusicBar />
-        <WorldBar />
+        <ShowerToggle /><BdSkipAll /><MusicBar />
+        {world !== 'bday' && <WorldBar />}
       </div>
       {!(world === 'hogwarts' && hpArea === 'sky') && <div className="rail" role="group" aria-label="Actions">
         {ACTS.filter(([a]) => a !== 'feed' || FEED_WORLDS.includes(world)).map(([a, l]) => <button key={a} aria-label={l} title={l} disabled={actsLocked} onClick={() => { blip(560); rail(a); }}><Icon a={a} /></button>)}

@@ -1,6 +1,7 @@
 import { get } from '../state/store';
 import { getAudioCtx } from './audio';
 import { setRainSound } from './ambient';
+import { fireworkBuzz, stopBuzz } from './haptics';
 
 /* ================= SECRET PROPOSAL WORLD: audio =================
  * Everything is synthesized (no files): a slow romantic piano + strings loop, a soft crowd murmur, cheers/claps and firework booms. */
@@ -121,8 +122,36 @@ export function crowdAww() {
   nburst(c, c.destination, t, 1.4, 0.05, 1500, 'bandpass', 1, 0.3);
 }
 /** a firework: low thump + crackle (delayed a little, like sound travelling) */
+/* ================= SOUND SLOT: fireworks (birthday ceremony celebration + the last sakura scene) =================
+ * Put your own firework sound effect in  public/sfx/  and name it  firework.mp3  (or change FIREWORK_FILE).
+ * Best length: 2–4 seconds — ONE burst (launch whoosh → boom → crackle). It plays for every firework that goes off, overlapping, so keep it a single shell.
+ * Volume: FIREWORK_VOLUME below (0..1). At most one new copy starts every FIREWORK_GAP seconds, so a big finale never turns into noise.
+ * If the file is missing, the built-in synthesized firework is used instead. */
+export const FIREWORK_FILE = 'firework.mp3';
+export const FIREWORK_VOLUME = 0.55;   // 0..1
+const FIREWORK_GAP = 0.3;               // seconds
+/** true while the ceremony celebration is running (set by story/bday.ts); the last sakura scene is detected by itself */
+export const FW = { celebrate: false };
+let fwBuf: AudioBuffer | null | undefined, fwLast = 0;   // undefined = not tried yet · null = file missing
+function loadFirework() {
+  if (fwBuf !== undefined) return; fwBuf = null;
+  try {
+    const c = getAudioCtx();
+    fetch(`/sfx/${FIREWORK_FILE}`).then(r => (r.ok ? r.arrayBuffer() : Promise.reject())).then(b => c.decodeAudioData(b)).then(b => { fwBuf = b; }).catch(() => { fwBuf = null; });
+  } catch { /* */ }
+}
+export function warmFirework() { loadFirework(); }
+function ownFirework(delay: number, vol: number): boolean {
+  if (!(FW.celebrate || get().bd === 'sakura')) return false;
+  loadFirework(); if (!fwBuf) return false;
+  const c = getAudioCtx(), t = c.currentTime + delay; if (t - fwLast < FIREWORK_GAP) return true; fwLast = t;
+  const s = c.createBufferSource(), g = c.createGain(); s.buffer = fwBuf; g.gain.value = FIREWORK_VOLUME * Math.min(1, vol); s.playbackRate.value = 0.94 + Math.random() * 0.12;
+  s.connect(g).connect(c.destination); s.start(t); return true;
+}
 export function fireworkSfx(delay = 0.2, vol = 1) {
+  fireworkBuzz(delay, vol);   // the phone shakes with every burst (haptics.ts)
   if (!get().soundOn) return;
+  if (ownFirework(delay, vol)) return;   // your own public/sfx/firework.mp3
   const c = getAudioCtx(), t = c.currentTime + delay, out = c.destination;
   const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.45);
   g.gain.setValueAtTime(0.5 * vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6); o.connect(g).connect(out); o.start(t); o.stop(t + 0.65);
@@ -242,4 +271,5 @@ export function stopFountainAudio() {
   const m = fMaster, c = getAudioCtx(); fMaster = null; fBus = null;
   if (m) { try { m.gain.setValueAtTime(m.gain.value, c.currentTime); m.gain.linearRampToValueAtTime(0.0001, c.currentTime + 1.6); } catch { /* */ } setTimeout(() => { try { m.disconnect(); } catch { /* */ } }, 2200); }
 }
-export function endProposalAudio() { stopProposalMusic(); stopCrowd(); stopFountainAudio(); }
+export function endProposalAudio() {
+  stopBuzz(); /* no vibration left running when the party / world ends */ stopProposalMusic(); stopCrowd(); stopFountainAudio(); }

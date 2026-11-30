@@ -244,6 +244,8 @@ const BEACH_SHORTS = ['#e6d6a0', '#d0c090', '#c8b878', '#e8d8b0', '#b8a870', '#f
 const BEACH_DRESSES = ['#f5ecdc', '#f0e0d0', '#e8d8c8', '#f8f0e0', '#e0d0c0', '#fff5e8', '#f0d8d0', '#e8e0f0'];
 const SWIM_BIKINI = ['#ee6f93', '#e85a80', '#ff7a9a', '#d04070', '#c85090', '#f060a0', '#ff5080', '#b03060', '#ff90b0', '#e04060', '#ff6a50', '#c060d0'];
 const SWIM_TRUNKS = ['#1f2430', '#2a3040', '#1a2030', '#243038', '#0e1820', '#2a2030', '#1a2830', '#302838', '#183040'];
+const WINTER_HER = ['#9b2d4f', '#2f5f8a', '#efe8de', '#5a3f8a', '#2a6a5a'];
+const WINTER_HIM = ['#2a3a5a', '#3a3f48', '#5a3a2a', '#2a4a3a'];
 const MAXI_DRESSES = ['#b3264f', '#1f7a6d', '#6d3fa0', '#d4556a', '#2a5ea8', '#c2185b', '#127a8a'];
 const SMART_TOPS_HIM = ['#1c2a4a', '#243346', '#2a2438', '#1e3a3a'];
 const HAT_BANDS_HIM = ['#3a6ea5', '#2a5a90', '#4a7ab0', '#1a4a80', '#5a6a3a', '#6a3a4a'];
@@ -292,13 +294,15 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
   const gLive = get();
   REAL.on = gLive.look !== 'anime';
   const outfit = gLive.outfit, world = gLive.world, naked = gLive.naked;
-  const beach = outfit === 'beach', swim = outfit === 'swim', wed = outfit === 'wedding', hog = outfit === 'hogwarts', maxi = outfit === 'maxi';
+  const prin = outfit === 'princess', beach = outfit === 'beach', swim = outfit === 'swim', wed = outfit === 'wedding' || (prin && !!long), hog = outfit === 'hogwarts', maxi = outfit === 'maxi' || (prin && !long), winter = outfit === 'winter';   // princess: she gets the gown + crown, he keeps his smart clothes
   const seed = gLive.clothSeed ?? 1;
   // random palette per character + seed so colors change every world / outfit swap
   const palette = useMemo(() => {
     const rng = seeded(seed + i * 9973);
     if (hog) return { top: '#16161e', pants: '#1a1a22', hat: '#222222' };   // black school robes
+    if (winter) return { top: long ? pick(rng, WINTER_HER) : pick(rng, WINTER_HIM), pants: long ? '#2a2630' : '#23262e', hat: pick(rng, ['#e8b820', '#d94a5a', '#ffffff', '#4ab0d9', '#ff8fb8']) };
     if (maxi) return { top: long ? pick(rng, MAXI_DRESSES) : pick(rng, SMART_TOPS_HIM), pants: long ? '#fbfaf6' : '#14151b', hat: '#ffffff' };   // her: a new maxi dress, him: smart dark clothes
+    if (prin && long) return { top: pick(rng, ['#ff86c8', '#c79bff', '#ff9ab8', '#8fd0ff']), pants: '#fbfaf6', hat: '#ffffff' };   // the fairy's gift: a rose / lilac / sky satin princess gown
     if (wed) return { top: long ? '#fbfaf6' : '#17171c', pants: long ? '#fbfaf6' : '#121216', hat: '#ffffff' };   // bride in white, groom in a black suit
     if (swim || naked) {
       return {
@@ -319,7 +323,7 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
       pants: long ? pick(rng, CASUAL_PANTS_HER) : pick(rng, CASUAL_PANTS_HIM),
       hat: long ? pick(rng, HAT_BANDS_HER) : pick(rng, HAT_BANDS_HIM),
     };
-  }, [seed, i, swim, naked, beach, wed, hog, maxi, long, skin]);
+  }, [seed, i, swim, naked, beach, wed, hog, maxi, winter, prin, long, skin]);
   const top = palette.top, pants = palette.pants;
   const floral = useMemo(() => (beach && !long && !naked ? floralTex(seed) : null), [beach, long, naked, seed]);
   const d = i === 0 ? 1 : -1, b0 = useMemo(() => base(d), [d]), cur = useRef<P>({ ...b0 }), blinkAt = useRef(2 + i), corr = useRef(new THREE.Vector3()), lag = useRef({ y: 0, p: 0, r: 0 });
@@ -379,6 +383,9 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
       const fly: P = cin.fly ? { lean: 0.16, hp: -0.12, nS: -1.3, nE: -0.3, fS: -1.3, fE: -0.3, nZ: 0.1, fZ: -0.1, sm: 1, mo: 0.15, eye: 1 } : {};
       const talk: P = cin.talk ? { mo: 0.2 + 0.2 * Math.abs(Math.sin(T * 13)), sm: 0.6 } : {};
       tgt = { ...b0, yaw: 0, hy: 0, sm: 0.78, bl: 0.3, ...fly, ...talk, ...(cin.pose ?? {}) }; w.stage = 2;
+      const actOn = !!(cin.acts && c.act && t >= 0 && t < ACTS[c.act].dur);   // hug / kiss from the side buttons keep working while wandering a cinematic world
+      if (actOn) tgt = { ...tgt, ...sample(ACTS[c.act!].rows, t, i, b0) };
+      if (i === 0) CINE.actLive = actOn;
     }
     if (g.sleepy > 0) tgt = { ...tgt, eye: Math.max(0.02, tgt.eye * (1 - 1.2 * g.sleepy)), sm: g.sleepy > 0.7 ? Math.min(tgt.sm, 0.5) : tgt.sm, mo: 0 };   // drowsy / asleep eyes
     const p = cur.current; for (const k in b0) p[k] = D(p[k], tgt[k], k === 'nS' || k === 'hy' || k === 'nik' ? 14 : 9, dt);
@@ -572,6 +579,19 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
     w.kn = D(w.kn, kneelHim ? 1 : 0, 3.5, dt);   // 0 standing .. 1 down on one knee
     N.pelvis.position.y = (poolSit ? -0.55 : 0.5 * ss) + (walking ? Math.abs(Math.sin(w.ph)) * 0.02 : 0);
     if (w.kn > 0.002) N.pelvis.position.y = L(N.pelvis.position.y, -0.1, w.kn);
+    if (long && maxi && N.skirt) {   // gown shape: standing = long bell, sitting in the car = short bell above the floor
+      const kS = cin && cin.sit ? 1 - w.s : 0, sg = (N.skirt as THREE.Mesh).geometry as THREE.BufferGeometry;
+      if (Math.abs(kS - skirtSit.k) > 0.003 || (kS === 0 && skirtSit.k !== 0)) {
+        skirtSit.k = kS; const pa = sg.attributes.position as THREE.BufferAttribute, A = pa.array as Float32Array;
+        for (let q = 0; q < A.length; q++) A[q] = skirtSit.base[q] + (skirtSit.sit[q] - skirtSit.base[q]) * kS;
+        pa.needsUpdate = true; sg.computeVertexNormals();
+      }
+    }
+    const X = w as unknown as { gw?: number; gp?: THREE.Vector3[]; ov?: number; lh?: number; lk?: number; lz?: number };
+    // straddling a bike: the director can set hip / knee / splay of a seated rider (pose keys lh, lk, lz); blended in and out smoothly
+    const lgO = !!(cin && cin.sit && cin.pose && cin.pose.lh !== undefined);
+    if (lgO) { X.lh = cin!.pose!.lh; X.lk = cin!.pose!.lk ?? 1.6; X.lz = cin!.pose!.lz ?? 0.25; }
+    const ov = (X.ov = D(X.ov ?? 0, lgO ? 1 : 0, 7, dt));
     for (const k of [0, 1]) { const ph = k ? Math.PI : 0;
       const pop = long && standP && !walking && k === 0 ? 1 : 0;   // her weight on one leg, the other knee relaxed forward
       if (poolSit) {
@@ -585,6 +605,8 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
         hip[k].current.rotation.x = L(sitHip, 0, ss) - le * 0.25 - (walking ? Math.sin(w.ph + ph) * 0.28 : 0) - pop * 0.32;
         knee[k].current.rotation.x = L(sitKnee, 0, ss) + le * 0.4 + (walking ? Math.max(0, -Math.sin(w.ph + ph + 0.9)) * 0.42 : 0) + pop * 0.5;
       }
+      if (ov > 0.002 && !poolSit) { hip[k].current.rotation.x = L(hip[k].current.rotation.x, X.lh ?? -1.3, ov); knee[k].current.rotation.x = L(knee[k].current.rotation.x, X.lk ?? 1.6, ov); }
+      hip[k].current.rotation.z = (k === 0 ? -1 : 1) * (X.lz ?? 0) * ov;
     }
     if (w.kn > 0.002) {   // one knee on the floor: front thigh forward, back shin lying behind
       const kk = w.kn;
@@ -606,6 +628,11 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
     // ---- arms: hand-set angles blended with "reach a real target" ----
     const o2 = PT[1 - i]!, mine = PT[i]!, act = c.act, live = !!act && t >= 0 && t < ACTS[act].dur;
     const sN = N.armN.getWorldPosition(v1).clone(), bkA = o2.bk[0].getWorldPosition(v2).clone(), bkB = o2.bk[1].getWorldPosition(v3).clone();
+    // hands on real grip points (handlebars, his waist): the director passes two world points; each arm takes the nearer one, eased in and out
+    if (cin && cin.grip && cin.grip.length >= 2) { if (!X.gp) X.gp = [new THREE.Vector3(), new THREE.Vector3()]; X.gp[0].set(cin.grip[0].x, cin.grip[0].y, cin.grip[0].z); X.gp[1].set(cin.grip[1].x, cin.grip[1].y, cin.grip[1].z); }
+    const gw = (X.gw = D(X.gw ?? 0, cin && cin.grip ? 1 : 0, 9, dt)), gripA: (THREE.Vector3 | null)[] = [null, null];
+    if (gw > 0.01 && X.gp) { torso.updateWorldMatrix(true, true); const sNw = N.armN.getWorldPosition(new THREE.Vector3()), sFw = N.armF.getWorldPosition(new THREE.Vector3()), ga = X.gp[0], gb = X.gp[1];
+      if (sNw.distanceTo(ga) + sFw.distanceTo(gb) <= sNw.distanceTo(gb) + sFw.distanceTo(ga)) { gripA[0] = ga; gripA[1] = gb; } else { gripA[0] = gb; gripA[1] = ga; } }
     const near = sN.distanceTo(bkA) < sN.distanceTo(bkB), back = (isN: boolean) => (isN === near ? bkA : bkB);
     const holdMode = (live && act === 'hold') || (!live && onProp && g.pose === 'stand');
     const holdMid = mine.torso.getWorldPosition(new THREE.Vector3()).add(o2.torso.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5).add(new THREE.Vector3(0, 0.15, 0.12));
@@ -626,7 +653,7 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
       if (act === 'hold') return isN === useN ? holdMid : null;   // both hands meet halfway
       if (act === 'flower') return isN && i === 0 ? g(o2.jaw).add(new THREE.Vector3(0, 0.22, -0.05)) : null; // his hand to her hair
       return null; };
-    for (const isN of [true, false]) { const k = isN ? 'n' : 'f', sh = N[isN ? 'armN' : 'armF'], el = N[isN ? 'elN' : 'elF'], wt = holdMode ? (isN === useN ? clamp(Math.max(p.nik, p.fik), 0, 1) : 0) : clamp(p[k + 'ik'], 0, 1), tp = wt > 0.01 ? target(isN) : null, ck = holdMode && isN === useN ? 'n' : k;
+    for (const isN of [true, false]) { const k = isN ? 'n' : 'f', sh = N[isN ? 'armN' : 'armF'], el = N[isN ? 'elN' : 'elF'], wt0 = holdMode ? (isN === useN ? clamp(Math.max(p.nik, p.fik), 0, 1) : 0) : clamp(p[k + 'ik'], 0, 1), gT = gripA[isN ? 0 : 1], wt = gT ? Math.max(wt0, gw) : wt0, tp = gT ?? (wt0 > 0.01 ? target(isN) : null), ck = holdMode && isN === useN ? 'n' : k;
       fk.setFromEuler(eu.set(p[k + 'S'] + sw * (isN ? 1 : -1), 0, p[k + 'Z'])); let e = p[k + 'E'];
       if (tp) { reach(sh, torso, tp, isN ? d : -d, ik); sh.quaternion.copy(fk).slerp(ik.q, wt); e = L(e, ik.e, wt); } else sh.quaternion.copy(fk);
       el.rotation.set(e, 0, 0); N[k + 'Fin'].rotation.x = -p[ck + 'fc'] * 1.1; N[k + 'Idx'].rotation.x = -p[ck + 'ic'] * 1.1;
@@ -650,6 +677,12 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
   });
   const gold = <meshStandardMaterial color="#e8c15a" metalness={0.3} roughness={0.35} emissive="#a07a20" emissiveIntensity={0.35} />;
   const skirtG = useMemo(() => new THREE.LatheGeometry([[0.14, 0.88], [0.17, 0.8], [0.24, 0.62], [0.34, 0.36], [0.46, 0.06], [0.56, -0.24], [0.64, -0.46], [0.66, -0.52]].map(([r, y]) => new THREE.Vector2(r, y)), 40), []);
+  // seated in the car: the gown must not hang through the floor / out of the sides, so it morphs into a shorter, narrower bell
+  const skirtSit = useMemo(() => {
+    const sit = new THREE.LatheGeometry([[0.14, 0.88], [0.18, 0.8], [0.25, 0.66], [0.31, 0.52], [0.36, 0.38], [0.39, 0.26], [0.4, 0.16], [0.4, 0.12]].map(([r, y]) => new THREE.Vector2(r, y)), 40);
+    const out = { base: (skirtG.attributes.position.array as Float32Array).slice(), sit: (sit.attributes.position.array as Float32Array).slice(), k: 0 };
+    sit.dispose(); return out;
+  }, [skirtG]);
   const fz = REAL.on ? (long ? 0.145 : 0.187) : (long ? 0.15 : 0.16);
   // wedding details on the chest: his white shirt, lapels, bow tie, buttons, pocket square — her pearl necklace and waist sash
   const weddingChest = (wed || (maxi && long)) ? (long ? <>
@@ -752,7 +785,7 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
           <mesh position={[0, -0.5, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.42, 0.018, 6, 36]} /><meshStandardMaterial color="#a81c1c" /></mesh>
         </>}
         {(wed || maxi) && long && <>
-          <mesh geometry={skirtG} castShadow><meshStandardMaterial color={top} roughness={0.5} emissive={top} emissiveIntensity={0.06} side={THREE.DoubleSide} /></mesh>
+          <mesh ref={o('skirt')} geometry={skirtG} castShadow><meshStandardMaterial color={top} roughness={0.5} emissive={top} emissiveIntensity={0.06} side={THREE.DoubleSide} /></mesh>
           {wed && <mesh geometry={skirtG} scale={[1.05, 1, 1.05]} position={[0, -0.02, 0]}><meshStandardMaterial color="#ffffff" roughness={0.6} transparent opacity={0.5} side={THREE.DoubleSide} depthWrite={false} /></mesh>}
         </>}
         <TE p={[0, swim || naked ? 0.74 : 0.76, 0.02]} s={swim || naked ? (long ? [0.22, 0.12, 0.18] : [0.26, 0.14, 0.2]) : [0.25, 0.16, 0.19]} c={naked ? skin : pants} o={swim || naked ? 0.004 : 0} />
@@ -821,7 +854,8 @@ export function Person({ i, ctl, x, skin, hair: hc, top: topIn, pants: pantsIn, 
           <group ref={o('head')} position={[0, 0.62, 0]}>
             <mesh geometry={headG} position={[0, 0.28, 0]} scale={HS} castShadow>{toon(skin, 0.14)}<OL thickness={0.007 / 0.26} color={INK} /></mesh>
             <mesh geometry={patchG} position={[0, 0.28, 0]} scale={[HS[0] * 1.004, HS[1] * 1.004, HS[2] * 1.004]} material={faceMat} />
-            {beach && <Hat band={palette.hat} />}
+            {winter && <group position={[0, 0.37, 0]}><mesh scale={[0.29, 0.21, 0.285]}><sphereGeometry args={[1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2]} /><meshStandardMaterial color={palette.hat} roughness={0.9} /></mesh><mesh position={[0, 0.0, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.285, 0.035, 8, 20]} /><meshStandardMaterial color={palette.hat} roughness={0.9} /></mesh><mesh position={[0, 0.22, 0]}><sphereGeometry args={[0.065, 8, 6]} /><meshStandardMaterial color="#ffffff" roughness={1} /></mesh></group>}
+          {beach && <Hat band={palette.hat} />}
             <TE p={[-0.262, 0.25, 0]} s={[0.03, 0.05, 0.035]} c={skin} /><TE p={[0.262, 0.25, 0]} s={[0.03, 0.05, 0.035]} c={skin} />
             <TE p={[0, 0.164, 0.218]} s={[0.016, 0.02, 0.02]} c={skin} /><mesh ref={o('lipBump')} position={[0, 0.08, 0.165]} scale={0.0001}><sphereGeometry args={[1, 14, 10]} />{toon(lipC, 0.2)}</mesh>
             <group ref={o('hairPt')} position={[d * 0.3, 0.36, 0.06]} /><group ref={o('lipPt')} position={[0, 0.08, 0.17]} /><group ref={o('nose')} position={[0, 0.164, 0.232]} /><group ref={o('jaw')} position={[0, 0.2, -0.2]} />

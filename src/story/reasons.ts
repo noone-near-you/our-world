@@ -117,14 +117,33 @@ export const REASONS: Reason[] = build();
 
 /* ---------------- her saved progress (this browser) ---------------- */
 const KEY = 'bday.v1';
-export interface Prog { stage: 'new' | 'reasons' | 'finale' | 'done'; opened: number }
+/** per[w] = how many of world w's ten reasons she has opened (she may visit the worlds in any order) · cur = the world she was in */
+export interface Prog { stage: 'new' | 'reasons' | 'finale' | 'done'; opened: number; per: number[]; cur: number }
 export function loadProg(): Prog {
-  try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && typeof o.opened === 'number') return { stage: o.stage || 'new', opened: Math.max(0, Math.min(100, o.opened | 0)) }; } catch { /* */ }
-  return { stage: 'new', opened: 0 };
+  const c10 = (v: unknown) => Math.max(0, Math.min(10, (v as number) | 0));
+  try {
+    const o = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (o && typeof o.opened === 'number') {
+      const op = Math.max(0, Math.min(100, o.opened | 0));
+      const per = Array.isArray(o.per) && o.per.length === 10 ? o.per.map(c10) : Array.from({ length: 10 }, (_, w) => c10(op - w * 10));   // older saves: the worlds were done in order
+      return { stage: o.stage || 'new', opened: per.reduce((a: number, b: number) => a + b, 0), per, cur: Math.max(0, Math.min(9, o.cur | 0)) };
+    }
+  } catch { /* */ }
+  return { stage: 'new', opened: 0, per: Array(10).fill(0), cur: 0 };
 }
-export function saveProg(p: Partial<Prog>) { try { localStorage.setItem(KEY, JSON.stringify({ ...loadProg(), ...p })); } catch { /* */ } }
-export function resetProg() { try { localStorage.removeItem(KEY); } catch { /* */ } }
+export function saveProg(p: Partial<Prog>) { try { const m = { ...loadProg(), ...p }; if (p.per) m.opened = p.per.reduce((a, b) => a + b, 0); localStorage.setItem(KEY, JSON.stringify(m)); } catch { /* */ } }
+export function resetProg() { try { localStorage.removeItem(KEY); localStorage.removeItem(INTRO_KEY); } catch { /* */ } }
+/** how many times he has already spoken the instructions on entering a reason world (he only does it the first two times) */
+const INTRO_KEY = 'ow_bday_intros';
+export const introsGiven = () => { try { return Number(localStorage.getItem(INTRO_KEY)) || 0; } catch { return 0; } };
+export const introGiven = () => { try { localStorage.setItem(INTRO_KEY, String(introsGiven() + 1)); } catch { /* */ } };
 
 /** the birthday journey is still waiting for her? (first time, or she left in the middle) */
 export const bdayPending = () => loadProg().stage !== 'done';
 export const bdayInProgress = () => { const p = loadProg(); return p.stage === 'reasons' || p.stage === 'finale'; };
+/** she already finished the whole journey once (saved in this browser). It is still offered again — gently, once per visit — so the ride never just "disappears" after a test run. */
+let replayAsked = false;
+export const bdayDone = () => loadProg().stage === 'done';
+export const bdayReplayDue = () => bdayDone() && !replayAsked;
+export const markReplayAsked = () => { replayAsked = true; };
+export const resetReplay = () => { replayAsked = false; };

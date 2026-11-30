@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'rea
 import * as THREE from 'three';
 import { sfx, startHeavyBreath, stopHeavyBreath, type Sfx } from '../audio/audio';
 import { get, set, useGame, subscribe } from '../state/store';
-import { registerActRunner, startHogwarts, startFountain, startProposal, secretHint, owlLanded } from '../story/engine';
+import { registerActRunner, startHogwarts, startFountain, startProposal, secretHint, owlLetterTapped } from '../story/engine';
+import { hpOwl } from '../audio/hpAudio';
 import type { Act } from '../story/script';
 import { radialTex } from './hpUtil';
 import { anch, tk, tkx, dsc, mood, wet, HEADW, BODY, CINE, BD } from './anchors';
@@ -18,6 +19,7 @@ import { HogwartsSet, hp, HP_CAM } from './Hogwarts';
 import { ACTS, Person, mat, Ell, Cap, type Ctl, type V3 } from './rig';
 
 /* ---------- the room (rounded furniture, matches the reference) ---------- */
+import { RomanticRoom } from './bedroomRomance';
 const W = '#5b3a28', W2 = '#7a5236';
 const Box = ({ p, s, c, r, k }: { p: V3; s: V3; c: string; r?: V3; k?: number }) =>
   <RoundedBox args={s} radius={k ?? Math.min(0.04, Math.min(...s) * 0.4)} smoothness={3} position={p} rotation={r} castShadow receiveShadow><meshStandardMaterial color={c} roughness={0.85} /></RoundedBox>;
@@ -71,7 +73,7 @@ const LampMat = ({ on = '#ffd48a', off = '#43342a' }: { on?: string; off?: strin
 };
 const TableLamp = () => (
   <group position={[1.3, 0, -2.35]}>
-    <Box p={[0, 0.28, 0]} s={[0.55, 0.56, 0.5]} c={W} /><Box p={[0, 0.3, 0.255]} s={[0.46, 0.2, 0.02]} c="#4a2f20" /><Box p={[0, 0.575, 0]} s={[0.6, 0.03, 0.55]} c={W2} />
+    <Box p={[0, 0.28, 0]} s={[0.55, 0.56, 0.5]} c="#f6d2de" /><Box p={[0, 0.3, 0.255]} s={[0.46, 0.2, 0.02]} c="#4a2f20" /><Box p={[0, 0.575, 0]} s={[0.6, 0.03, 0.55]} c="#d9ad5f" />
     <mesh position={[0, 0.62, 0]} castShadow><cylinderGeometry args={[0.1, 0.12, 0.05, 20]} />{mat('#2a2220')}</mesh>
     <mesh position={[0, 0.8, 0]}><cylinderGeometry args={[0.018, 0.018, 0.34, 8]} />{mat('#2a2220')}</mesh>
     <mesh position={[0, 1.0, 0]}><cylinderGeometry args={[0.12, 0.2, 0.26, 24, 1, true]} /><LampMat /></mesh>
@@ -88,21 +90,19 @@ function Blanket() {   // slides over the two of them once they are lying down (
 
 /* ---------- the worlds. Each set only draws the place; the seat for the two of them is always at the same spot ---------- */
 const Bench = ({ c = '#8a6a4a' }: { c?: string }) => (<group position={[-0.15, 0, -0.95]}><Box p={[0, 0.62, 0]} s={[2.6, 0.14, 0.8]} c={c} />{[-1.1, 1.1].map(sx => <Box key={sx} p={[sx, 0.28, 0]} s={[0.14, 0.56, 0.7]} c={c} />)}</group>);
-/** SECRET: a small white owl. After a while it flutters up to the bedroom window from outside (growing from a speck in the night sky),
- *  hovers there flapping with a little Hogwarts letter, lets it go — the letter tumbles in through the window and lands on the floor beside the couple —
- *  and flies away again. The letter then lies there glowing; tapping it opens the Harry Potter world. */
+/** SECRET: the little white owl is a regular visitor. Every OWL_EVERY seconds (while she is in the bedroom) it flutters up to the window from outside
+ *  (a speck in the night sky growing into an owl), hovers with a Hogwarts letter, lets it fall into the room — the letter tumbles to the floor beside the
+ *  couple — then perches on the window sill for OWL_SIT seconds and flies away again. NOTHING is said when it comes (no interruption);
+ *  the letter keeps lying there, glowing, and only if she TAPS it does he ask "wanna go to Hogwarts again?" (see owlLetterTapped in engine.ts). */
 const LETTER_FLOOR = new THREE.Vector3(0.95, 0.045, 0.95);   // where the letter lands (on the rug, right in front of them) — tweak freely
 const OWL_HOVER = new THREE.Vector3(2.9, 2.45, -2.86);       // where the owl hovers (just outside the glass)
-/** how many seconds after the rose story (of them just being together, not busy) the owl shows up — raise it for a longer pause */
-const OWL_GAP_SEC = 50;
-/** the letter lies unopened for this many quiet seconds → the owl returns with another invitation (and keeps returning) */
-const OWL_REPEAT_SEC = 120;
-/** how many times the owl has come in this play session (survives leaving & re-entering the bedroom) so later visits say "again" */
-let owlVisits = 0;
-/** after coming back from another world the owl needs only this many quiet seconds (she may be standing, not seated, when she returns) */
-const OWL_BACK_SEC = 20;
-/** "quiet moment in the bedroom": she is here and nothing is blocking — seated OR standing (after visiting other worlds she comes back standing) */
-const owlIdle = () => { const g = get(); return g.world === 'bedroom' && g.gfHere && secretReady() && !g.paused; };
+const OWL_PERCH = new THREE.Vector3(2.9, 1.95, -2.8);        // where it sits on the window sill — tweak freely
+/** seconds between two visits (counted while she is in the bedroom) */
+const OWL_EVERY = 30;
+/** seconds the owl sits on the sill after throwing the letter */
+const OWL_SIT = 10;
+/** she is here, nothing scripted is playing: the owl's clock runs (it never needs a quiet moment — it just comes) */
+const owlHere = () => { const g = get(); return g.world === 'bedroom' && g.gfHere && g.intro === 'done' && g.started && !g.paused && !g.scene && !g.caption; };
 const LETTER_START = new THREE.Vector3(OWL_HOVER.x, OWL_HOVER.y - 0.17, OWL_HOVER.z + 0.06);
 const OWL_FAR = new THREE.Vector3(3.55, 3.2, -2.86), OWL_AWAY = new THREE.Vector3(2.2, 3.3, -2.86);
 const letterTex = () => {
@@ -117,56 +117,63 @@ const letterTex = () => {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 };
 function SecretOwl() {
-  const owl = useRef<THREE.Group>(null!), wl = useRef<THREE.Group>(null!), wr = useRef<THREE.Group>(null!), letter = useRef<THREE.Group>(null!), glow = useRef<THREE.Mesh>(null!);
+  const owl = useRef<THREE.Group>(null!), wl = useRef<THREE.Group>(null!), wr = useRef<THREE.Group>(null!), letter = useRef<THREE.Group>(null!), glow = useRef<THREE.Mesh>(null!), head = useRef<THREE.Group>(null!);
   const tex = useMemo(letterTex, []);
-  const S = useRef({ ph: 'wait' as 'wait' | 'in' | 'hover' | 'drop' | 'done', t0: -1, dur: 1, acc: 0, gap: 0, rep: 0, said: false });
+  const S = useRef({ ph: 'wait' as 'wait' | 'in' | 'hover' | 'drop' | 'sit' | 'out', t0: -1, dur: 1, acc: 0, has: false });
   const tmp = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ clock }, dt) => {
     const T = clock.elapsedTime, s = S.current, o = owl.current, L = letter.current; if (!o || !L) return;
     const flap = (rate: number, amp: number) => { const f = Math.sin(T * rate) * amp; wl.current.rotation.z = f; wr.current.rotation.z = -f; };
     const u = s.t0 < 0 ? 0 : Math.min(1, (T - s.t0) / s.dur);
+    const resting = () => {   // the letter lying on the floor, glowing softly
+      L.visible = true; L.scale.setScalar(1); L.position.set(LETTER_FLOOR.x, LETTER_FLOOR.y + Math.sin(T * 2.2) * 0.006, LETTER_FLOOR.z); L.rotation.set(0, 0.22, 0);
+      if (glow.current) { glow.current.scale.setScalar(1 + Math.sin(T * 2.6) * 0.12); (glow.current.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(T * 2.6) * 0.15; }
+    };
     if (s.ph === 'wait') {
-      o.visible = false; L.visible = false;
-      const g = get(), idle = owlIdle();
-      if (idle) { s.acc += dt; if (g.flowerTold) s.gap += dt; }   // gap: quiet time since the rose story, so the owl never lands right on top of it
-      if (s.gap > (owlVisits > 0 ? OWL_BACK_SEC : OWL_GAP_SEC) || s.acc > 300) { s.ph = 'in'; s.t0 = T; s.dur = 3; s.rep = 0; sfx('chime'); }   // she has had her first chat with him (or been here a long time)
+      o.visible = false; if (s.has) resting(); else L.visible = false;
+      if (owlHere()) s.acc += dt;
+      if (s.acc >= OWL_EVERY) { s.ph = 'in'; s.t0 = T; s.dur = 3; s.acc = 0; sfx('chime'); }
     } else if (s.ph === 'in') {   // a speck in the night sky grows into an owl as it flies up to the glass
       o.visible = true; L.visible = false; const e = 1 - Math.pow(1 - u, 2);
       o.position.lerpVectors(OWL_FAR, OWL_HOVER, e); o.position.y += Math.sin(u * 14) * 0.05 * (1 - u); o.position.x += Math.sin(u * 5) * 0.1 * (1 - u);
-      o.scale.setScalar(0.12 + 0.88 * e); o.rotation.set(0.1 * (1 - u), 0, Math.sin(u * 9) * 0.08 * (1 - u)); flap(26, 0.9);
-      if (u >= 1) { s.ph = 'hover'; s.t0 = T; s.dur = 1.6; }
+      o.scale.setScalar(0.12 + 0.88 * e); o.rotation.set(0.1 * (1 - u), 0, Math.sin(u * 9) * 0.08 * (1 - u)); head.current.rotation.set(0, 0, 0); flap(26, 0.9);
+      if (u >= 1) { s.ph = 'hover'; s.t0 = T; s.dur = 1.4; try { hpOwl('hoot'); } catch { /* */ } }
     } else if (s.ph === 'hover') {   // hovers outside the window holding the letter in its claws
       o.visible = true; L.visible = true; o.scale.setScalar(1); o.position.copy(OWL_HOVER); o.position.y += Math.sin(T * 5) * 0.025; o.rotation.set(0, 0, 0); flap(20, 0.75);
       L.position.set(o.position.x, o.position.y - 0.17, o.position.z + 0.06); L.rotation.set(1.25, 0, 0.1); L.scale.setScalar(0.5);
       if (u >= 1) { s.ph = 'drop'; s.t0 = T; s.dur = 2.6; }
-    } else if (s.ph === 'drop') {   // lets go: the letter flutters in through the window to the floor while the owl swoops away
+    } else if (s.ph === 'drop') {   // lets go: the letter flutters to the floor while the owl settles onto the window sill
       o.visible = true; L.visible = true;
       const e = u * u * (1.35 - 0.35 * u), calm = 1 - u;   // falls, then settles
       tmp.lerpVectors(LETTER_START, LETTER_FLOOR, Math.min(1, e));
       tmp.x += Math.sin(u * 11) * 0.28 * calm; tmp.z += Math.sin(u * 7 + 1) * 0.12 * calm; tmp.y += Math.sin(u * Math.PI) * 0.28 * (1 - u);
       L.position.copy(tmp); L.scale.setScalar(0.5 + 0.5 * Math.min(1, u * 2.2));
-      L.rotation.set(1.25 * (1 - Math.min(1, u * 1.15)) + Math.sin(u * 12) * 0.5 * calm, 0.22 * u + Math.sin(u * 6) * 0.9 * calm, 0.1 * calm + Math.cos(u * 10) * 0.5 * calm);   // upright → tumbling → flat on the floor
-      const v = Math.max(0, (u - 0.18) / 0.82), ev = v * v;   // owl swoops up and away, shrinking
-      o.position.lerpVectors(OWL_HOVER, OWL_AWAY, ev); o.position.y += Math.sin(v * 8) * 0.04; o.scale.setScalar(1 - 0.9 * ev); o.rotation.set(0, 0, -0.25 * v); o.visible = v < 0.99; flap(26, 0.95);
-      if (u >= 1) { s.ph = 'done'; s.t0 = T; s.dur = 1; s.said = false; o.visible = false; }
-    } else {   // the letter rests on the floor, glowing softly, until it is tapped
-      o.visible = false; L.visible = true; L.scale.setScalar(1);
-      L.position.set(LETTER_FLOOR.x, LETTER_FLOOR.y + Math.sin(T * 2.2) * 0.006, LETTER_FLOOR.z); L.rotation.set(0, 0.22, 0);
-      if (glow.current) { glow.current.scale.setScalar(1 + Math.sin(T * 2.6) * 0.12); (glow.current.material as THREE.MeshBasicMaterial).opacity = 0.5 + Math.sin(T * 2.6) * 0.15; }
-      if (!s.said && T - s.t0 > 0.9) { s.said = true; owlVisits++; owlLanded(owlVisits === 1); }   // 1st visit ever: the surprise · later visits: "should we go again?"
-      // she hasn't opened it: after a while of quiet the owl comes back with a fresh invitation (the old letter is swapped for the new one)
-      const g = get(), idle = owlIdle();
-      if (s.said && idle) s.rep += dt;
-      if (s.rep > OWL_REPEAT_SEC) { s.ph = 'in'; s.t0 = T; s.dur = 3; s.rep = 0; sfx('chime'); }
+      L.rotation.set(1.25 * (1 - Math.min(1, u * 1.15)) + Math.sin(u * 12) * 0.5 * calm, 0.22 * u + Math.sin(u * 6) * 0.9 * calm, 0.1 * calm + Math.cos(u * 10) * 0.5 * calm);
+      const v = Math.min(1, u / 0.85), ev = 1 - Math.pow(1 - v, 2);
+      o.position.lerpVectors(OWL_HOVER, OWL_PERCH, ev); o.position.y += Math.sin(v * 9) * 0.05 * (1 - v); o.scale.setScalar(1); o.rotation.set(0, 0, 0); flap(24, 0.9 * (1 - 0.8 * v));
+      if (u >= 1) { s.ph = 'sit'; s.t0 = T; s.dur = OWL_SIT; s.has = true; }
+    } else if (s.ph === 'sit') {   // perched on the sill: wings folded, looking around, a little head tilt
+      o.visible = true; o.scale.setScalar(1); o.position.set(OWL_PERCH.x, OWL_PERCH.y + Math.sin(T * 1.7) * 0.004, OWL_PERCH.z);
+      o.rotation.set(0, Math.sin(T * 0.7) * 0.35, 0); head.current.rotation.set(0, 0, Math.sin(T * 0.9) > 0.55 ? Math.sin(T * 3) * 0.2 : 0);
+      wl.current.rotation.z = 0.08; wr.current.rotation.z = -0.08;
+      resting();
+      if (u >= 0.45 && u < 0.46 && Math.random() < 0.6) { try { hpOwl('hoot'); } catch { /* */ } }
+      if (u >= 1) { s.ph = 'out'; s.t0 = T; s.dur = 2.8; try { hpOwl('flap'); } catch { /* */ } }
+    } else {   // flies away into the night, shrinking
+      resting(); o.visible = u < 0.99; const ev = u * u;
+      o.position.lerpVectors(OWL_PERCH, OWL_AWAY, ev); o.position.y += Math.sin(u * 8) * 0.04 + u * 0.4; o.scale.setScalar(1 - 0.9 * ev); o.rotation.set(0, 0, -0.25 * u); head.current.rotation.set(0, 0, 0); flap(26, 0.95);
+      if (u >= 1) { s.ph = 'wait'; s.acc = 0; o.visible = false; }
     }
   });
-  const open = () => { if (S.current.ph === 'done' && get().world === 'bedroom') startHogwarts(); };   // any time the letter is on the floor
+  // tapping the letter (any time it lies on the floor) → he asks if she wants to go to Hogwarts again
+  const open = () => { const s = S.current; if (s.has && (s.ph === 'wait' || s.ph === 'sit' || s.ph === 'out') && get().world === 'bedroom') owlLetterTapped(); };
   const white = <meshStandardMaterial color="#fbfaf6" roughness={0.9} emissive="#fff4d8" emissiveIntensity={0.25} />;
   return (<>
     <group ref={owl} visible={false} position={[2.9, 2.45, -2.86]}>
       {/* faces the room (+z): body, belly, round head, face disc, eyes, beak, tail, two wings, little claws */}
       <mesh position={[0, 0, 0]} scale={[0.1, 0.15, 0.09]}><sphereGeometry args={[1, 14, 12]} />{white}</mesh>
       <mesh position={[0, -0.02, 0.05]} scale={[0.075, 0.115, 0.05]}><sphereGeometry args={[1, 12, 10]} /><meshStandardMaterial color="#efe4cf" roughness={1} /></mesh>
+      <group ref={head}>
       <mesh position={[0, 0.2, 0.01]} scale={[0.09, 0.085, 0.085]}><sphereGeometry args={[1, 14, 12]} />{white}</mesh>
       <mesh position={[0, 0.2, 0.08]} scale={[0.07, 0.06, 0.02]}><sphereGeometry args={[1, 12, 8]} /><meshStandardMaterial color="#fffdf6" roughness={1} /></mesh>
       {[-0.035, 0.035].map(x => <group key={x}><mesh position={[x, 0.21, 0.098]} scale={[0.026, 0.026, 0.014]}><sphereGeometry args={[1, 10, 8]} /><meshBasicMaterial color="#f2b01c" /></mesh>
@@ -174,6 +181,7 @@ function SecretOwl() {
       <mesh position={[0, 0.185, 0.115]} rotation={[Math.PI / 2 + 0.3, 0, 0]} scale={[0.014, 0.03, 0.014]}><coneGeometry args={[1, 1, 6]} /><meshStandardMaterial color="#e8a43a" flatShading /></mesh>
       <mesh position={[-0.05, 0.28, 0]} rotation={[0, 0, 0.4]} scale={[0.02, 0.04, 0.02]}><coneGeometry args={[1, 1, 5]} />{white}</mesh>
       <mesh position={[0.05, 0.28, 0]} rotation={[0, 0, -0.4]} scale={[0.02, 0.04, 0.02]}><coneGeometry args={[1, 1, 5]} />{white}</mesh>
+      </group>
       <mesh position={[0, -0.17, -0.06]} rotation={[0.5, 0, 0]} scale={[0.07, 0.12, 0.02]}><sphereGeometry args={[1, 10, 6]} /><meshStandardMaterial color="#e9e1d0" roughness={1} /></mesh>
       <group ref={wl} position={[0.08, 0.06, -0.01]}><mesh position={[0.2, 0.0, 0]} rotation={[0, 0, 0.12]} scale={[0.22, 0.04, 0.09]}><sphereGeometry args={[1, 12, 8]} /><meshStandardMaterial color="#f3efe6" roughness={0.95} /></mesh></group>
       <group ref={wr} position={[-0.08, 0.06, -0.01]}><mesh position={[-0.2, 0.0, 0]} rotation={[0, 0, -0.12]} scale={[0.22, 0.04, 0.09]}><sphereGeometry args={[1, 12, 8]} /><meshStandardMaterial color="#f3efe6" roughness={0.95} /></mesh></group>
@@ -331,36 +339,15 @@ function SecretBird() {
   </>);
 }
 function BedroomSet() { return (<>
-    {/* walls + floor */}
-    <Box p={[0, 2, -3.05]} s={[9, 4, 0.1]} c="#dcc59c" /><Box p={[-4.5, 2, 0]} s={[0.1, 4, 6.2]} c="#cdb48a" />
-    {Array.from({ length: 14 }, (_, k) => <Box key={k} p={[0, -0.02, 3 - k * 0.46]} s={[9, 0.04, 0.45]} c={k % 2 ? '#8b5a3b' : '#7f5035'} />)}
-    <Box p={[-4.4, 0.06, 0]} s={[0.1, 0.12, 6.2]} c={W} /><Box p={[0, 0.06, -2.95]} s={[9, 0.12, 0.1]} c={W} />
-    {/* rug */}
-    <mesh position={[0.2, 0.02, 0.3]} scale={[1, 1, 0.62]} receiveShadow><cylinderGeometry args={[3.1, 3.1, 0.04, 48]} />{mat('#e6dbc6')}</mesh>
-    {/* bed */}
-    <group position={[-1.0, 0, -1.55]}>
-      <Box p={[0, 0.3, 0]} s={[3.6, 0.3, 2.1]} c={W} /><Box p={[0, 0.55, 0]} s={[3.4, 0.22, 1.95]} k={0.09} c="#f0ebe0" />
-      <Box p={[-1.85, 0.95, 0]} s={[0.14, 1.3, 2.1]} c={W} /><Box p={[-1.85, 1.62, 0]} s={[0.18, 0.12, 2.2]} c={W2} />
-      <Box p={[-1.35, 0.8, -0.5]} s={[0.55, 0.28, 0.85]} k={0.13} r={[0, 0, -0.2]} c="#f6f2ea" /><Box p={[-1.35, 0.8, 0.5]} s={[0.55, 0.28, 0.85]} k={0.13} r={[0, 0, -0.2]} c="#faf6ee" />
-      <Box p={[0.55, 0.69, 0.0]} s={[2.4, 0.08, 2.0]} c="#fbf8f1" /><Box p={[1.4, 0.58, 0.97]} s={[0.9, 0.2, 0.1]} c="#ece6d8" /></group>
-    {/* wall lamp */}
-    <group position={[-2.6, 2.55, -2.95]}><Box p={[0, 0, 0]} s={[0.12, 0.3, 0.12]} c="#2a2220" /><Box p={[0.15, 0.1, 0.1]} s={[0.3, 0.06, 0.06]} c="#2a2220" />
-      <mesh position={[0.3, -0.02, 0.14]}><cylinderGeometry args={[0.1, 0.2, 0.28, 24]} /><LampMat /></mesh></group>
+    {/* the romantic room: walls, floor, heart rug, canopy bed, lights, candles, petals … (see bedroomRomance.tsx) */}
+    <RomanticRoom />
     <TableLamp /><Blanket />
     <Clock />
-    {/* window + curtains */}
+    {/* window + curtains (the owl and the glowing rose stay exactly where they were) */}
     <Window />
     <SecretOwl /><SecretRose />
-    <Box p={[2.9, 3.42, -2.95]} s={[1.7, 0.08, 0.1]} c={W} /><Box p={[2.9, 1.68, -2.93]} s={[1.6, 0.1, 0.16]} c={W} /><Box p={[2.9, 2.55, -2.95]} s={[0.05, 1.7, 0.04]} c={W} />
-    <Box p={[2.0, 2.5, -2.85]} s={[0.4, 1.95, 0.14]} c="#d6c7a4" /><Box p={[3.8, 2.5, -2.85]} s={[0.4, 1.95, 0.14]} c="#d6c7a4" />
-    {/* shelf, bookcase, desk, chair, dresser */}
-    <Box p={[-3.6, 2.0, -2.8]} s={[1.1, 0.07, 0.35]} c={W2} /><Plant p={[-3.95, 2.04, -2.8]} sc={1.1} /><Box p={[-3.3, 2.3, -2.82]} s={[0.4, 0.34, 0.04]} c={W} /><Box p={[-3.3, 2.3, -2.79]} s={[0.3, 0.24, 0.02]} c="#7da07a" />
-    <group position={[-3.9, 0, -1.9]}><Box p={[0, 0.9, 0]} s={[0.7, 1.8, 0.4]} c={W} /><Box p={[0, 0.88, 0.12]} s={[0.58, 0.04, 0.2]} c={W2} /><Box p={[0, 1.3, 0.12]} s={[0.58, 0.04, 0.2]} c={W2} />
-      {['#3f6a4d', '#8a4a3a', '#a07a4a', '#4a5a7a'].map((c, k) => <Box key={k} p={[-0.2 + k * 0.12, 1.05, 0.15]} s={[0.09, 0.34, 0.2]} c={c} />)}<Plant p={[0, 0.4, 0.1]} sc={0.8} /></group>
-    <group position={[3.0, 0, -2.4]}><Box p={[0, 1.0, 0]} s={[2.4, 0.08, 0.9]} c={W2} />{[-1.1, 1.1].map(x => <Box key={x} p={[x, 0.5, 0]} s={[0.08, 1.0, 0.8]} c={W} />)}<Box p={[0, 0.85, 0]} s={[2.2, 0.2, 0.7]} c={W} />
-      <Box p={[-0.4, 1.03, 0.0]} s={[0.6, 0.03, 0.4]} c="#505458" /><Box p={[-0.4, 1.26, -0.2]} s={[0.6, 0.4, 0.03]} r={[-0.15, 0, 0]} c="#2a2c30" /><Box p={[0.5, 1.15, 0.0]} s={[0.3, 0.22, 0.03]} c={W} /><Plant p={[0.9, 1.05, -0.05]} sc={1.2} /></group>
-    <group position={[2.9, 0, -1.4]}><Box p={[0, 0.5, 0]} s={[0.55, 0.06, 0.55]} c={W} /><Box p={[0, 0.95, -0.25]} s={[0.55, 0.8, 0.06]} c={W} />{[-0.24, 0.24].map(x => <Box key={x} p={[x, 0.25, 0.22]} s={[0.06, 0.5, 0.06]} c={W} />)}</group>
-    <group position={[3.7, 0, 0.1]}><Box p={[0, 0.5, 0]} s={[1.3, 1.0, 1.1]} c={W} /><Box p={[0, 1.02, 0]} s={[1.4, 0.07, 1.2]} c={W2} /><Box p={[0, 0.7, 0.56]} s={[1.1, 0.35, 0.03]} c="#4a2f20" /><Box p={[0, 0.3, 0.56]} s={[1.1, 0.35, 0.03]} c="#4a2f20" /></group>
+    <Box p={[2.9, 3.42, -2.95]} s={[1.7, 0.08, 0.1]} c="#d9ad5f" /><Box p={[2.9, 1.68, -2.93]} s={[1.6, 0.1, 0.16]} c="#d9ad5f" /><Box p={[2.9, 2.55, -2.95]} s={[0.05, 1.7, 0.04]} c="#d9ad5f" />
+    <Box p={[2.0, 2.5, -2.85]} s={[0.4, 1.95, 0.14]} c="#b03a68" k={0.06} /><Box p={[3.8, 2.5, -2.85]} s={[0.4, 1.95, 0.14]} c="#b03a68" k={0.06} /><Box p={[2.9, 3.52, -2.84]} s={[2.4, 0.16, 0.16]} c="#d9ad5f" />
     </>); }
 function GardenSet() {
   const cols = ['#e86a8a', '#f5c542', '#ffffff', '#b47cf0', '#ff9ec0', '#f0a030', '#c070e0'];
@@ -814,7 +801,7 @@ function ShowerSet() {
   </>);
 }
 const CFG: Record<string, { bg: string; hemi: [string, string, number]; sun: [string, number]; lamp: number; Set: () => JSX.Element }> = {
-  bedroom: { bg: '#1a1410', hemi: ['#ffe9c8', '#5a4230', 1], sun: ['#ffe0a8', 1.9], lamp: 5, Set: BedroomSet },
+  bedroom: { bg: '#1c0b1a', hemi: ['#ffe0ee', '#5a2a42', 1], sun: ['#ffe0a8', 1.9], lamp: 5, Set: BedroomSet },
   kitchen: { bg: '#2b211a', hemi: ['#fff1d8', '#6a5a48', 1], sun: ['#ffe8c0', 1.2], lamp: 3, Set: KitchenSet },
   garden: { bg: '#bfe3f5', hemi: ['#fff6e0', '#6a8f4a', 1.15], sun: ['#fff0c8', 2.2], lamp: 0, Set: GardenSet },
   beach: { bg: '#6fc4f6', hemi: ['#f2f8ff', '#d9c28a', 1.25], sun: ['#fff4d8', 2.3], lamp: 0, Set: BeachSet },

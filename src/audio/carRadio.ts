@@ -1,0 +1,74 @@
+import { useSyncExternalStore } from 'react';
+import { get } from '../state/store';
+import { mediaUrl } from './media';
+import { isMusicMuted } from './music';
+
+/* ================= THE CAR RADIO (birthday drive) =================
+ * Like the radio in a GTA car: the moment they get in, a playlist starts, a "Now playing" card slides in at every new track, and she can
+ * skip to the next/previous song, pause, or switch it off. It plays only while they travel (house → mountain road → the great loop) and melts away
+ * when they reach the valley of flowers.
+ *
+ * ADD YOUR SONGS HERE — put the mp3 files in  public/music/car/  (or in the same media repo/CDN folder `music/car/` that your other songs use,
+ * see src/audio/media.ts) and list them below:
+ *     { name: 'Golden Hour', artist: 'JVKE', file: '/music/car/Golden Hour.mp3' },
+ * No songs listed = no radio (the built-in romantic music plays instead, as before). */
+export type RadioTrack = { name: string; artist?: string; file: string };
+export const CAR_SONGS: RadioTrack[] = [
+  { name: 'Night Changes', artist: 'One Direction', file: '/music/car/Night_Changes.mp3' },
+  // { name: 'Another song', artist: 'Singer', file: '/music/car/Another song.mp3' },
+];
+export const CAR_RADIO_VOLUME = 0.55;   // 0..1
+/** the scenes in which they are travelling (the radio is on and its buttons show) */
+export const TRAVEL_SCENES = ['house', 'drive', 'loop'];
+
+type RS = { on: boolean; playing: boolean; idx: number; toast: number };
+let st: RS = { on: false, playing: false, idx: 0, toast: 0 };
+const subs = new Set<() => void>();
+const push = (p: Partial<RS>) => { st = { ...st, ...p }; subs.forEach(f => f()); };
+export const useRadio = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, () => st);
+
+const list = () => CAR_SONGS.filter(s => s.file);
+export const radioAvailable = () => list().length > 0;
+export const radioTrack = (i = st.idx) => list()[i];
+
+let el: HTMLAudioElement | null = null, fadeIv = 0, watch = 0, tok = 0, paused = false;
+const fadeTo = (a: HTMLAudioElement, to: number, ms: number, done?: () => void) => {
+  clearInterval(fadeIv); const v0 = a.volume, t0 = Date.now();
+  fadeIv = window.setInterval(() => { const u = Math.min(1, (Date.now() - t0) / ms); try { a.volume = Math.max(0, Math.min(1, v0 + (to - v0) * u)); } catch { /* */ } if (u >= 1) { clearInterval(fadeIv); done?.(); } }, 40);
+};
+function load(i: number, announce = true) {
+  const L = list(); if (!L.length) return; const my = ++tok;
+  const idx = ((i % L.length) + L.length) % L.length; push({ idx, toast: announce ? Date.now() : st.toast });
+  if (!el) { el = new Audio(); el.preload = 'auto'; el.crossOrigin = 'anonymous'; el.volume = 0; }
+  const a = el; a.onended = () => { if (my === tok) load(st.idx + 1); }; a.onplaying = () => push({ playing: true }); a.onpause = () => push({ playing: false });
+  a.onerror = () => { if (my === tok && L.length > 1) setTimeout(() => { if (my === tok) load(idx + 1, false); }, 400); };   // a missing file: skip to the next one
+  try { a.pause(); a.src = mediaUrl(L[idx].file); a.currentTime = 0; a.volume = 0; } catch { /* */ }
+  if (isMusicMuted() || !get().soundOn) return;
+  const p = a.play(); if (p && typeof p.catch === 'function') p.catch(() => { /* blocked: stays paused, the button starts it */ });
+  fadeTo(a, CAR_RADIO_VOLUME, 1400);
+}
+/** switch the radio on (called when they get in the car) */
+export function startRadio() {
+  if (!radioAvailable() || st.on) return false;
+  push({ on: true }); load(0);
+  clearInterval(watch); watch = window.setInterval(() => {   // follows the mute button / sound switch
+    if (!el || !st.on) return; const quiet = isMusicMuted() || !get().soundOn;
+    if (quiet && !el.paused) { try { el.pause(); } catch { /* */ } }
+    else if (!quiet && el.paused && !paused && el.src) { const p = el.play(); if (p && typeof p.catch === 'function') p.catch(() => { /* */ }); fadeTo(el, CAR_RADIO_VOLUME, 800); }
+  }, 500);
+  return true;
+}
+export function radioNext(d = 1) { if (!st.on) return; paused = false; load(st.idx + d); }
+export function radioToggle() {
+  if (!st.on || !el) return;
+  if (el.paused) { paused = false; const p = el.play(); if (p && typeof p.catch === 'function') p.catch(() => { /* */ }); fadeTo(el, CAR_RADIO_VOLUME, 600); }
+  else { paused = true; fadeTo(el, 0, 400, () => { try { el?.pause(); } catch { /* */ } }); }
+}
+/** switch the radio off (leaving the road, skipping, or the button) */
+export function stopRadio(ms = 1400) {
+  clearInterval(watch); tok++;
+  const a = el; if (!st.on && !a) return; paused = false; push({ on: false, playing: false });
+  if (!a) return; if (a.paused) { try { a.src = ''; } catch { /* */ } return; }
+  fadeTo(a, 0, ms, () => { try { a.pause(); a.src = ''; } catch { /* */ } });
+}
+export const radioIsOn = () => st.on;

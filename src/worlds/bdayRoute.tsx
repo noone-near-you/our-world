@@ -92,16 +92,7 @@ function Glow({ pts, colors, size = 0.9, opacity = 1 }: { pts: Float32Array; col
   const tex = useMemo(() => radialTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), []);
   return <points frustumCulled={false}><bufferGeometry><bufferAttribute attach="attributes-position" count={pts.length / 3} array={pts} itemSize={3} />{colors && <bufferAttribute attach="attributes-color" count={colors.length / 3} array={colors} itemSize={3} />}</bufferGeometry><pointsMaterial map={tex} size={size} vertexColors={!!colors} color="#ffffff" transparent opacity={opacity} depthWrite={false} blending={THREE.AdditiveBlending} sizeAttenuation /></points>;
 }
-const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-/** ONE wisteria bunch = a hanging cone with a light-to-dark vertex gradient (10 triangles). The old bunch was 31 little rounded blobs (~620 triangles) × 2160 bunches = 1.3 MILLION triangles
- *  drawn on every frame, even for the half of the tunnel behind the camera: that was the lag in the flower tunnel. Looks the same from the road, costs ~60x less. */
-function makeRacemeLite() {
-  const g = new THREE.ConeGeometry(0.9, 1, 6, 1, true); g.rotateX(Math.PI); g.translate(0, 0, 0);
-  const pos = g.attributes.position, col = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) { const t = 0.5 - pos.getY(i), b = 0.78 + 0.22 * Math.min(1, Math.max(0, t)); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = b; }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
-}
-const RACEME = makeRacemeLite(), LROW = makeLavenderRow(), CYP = makeCypress(), POSY = makeFlowers();
+const RACEME = makeRaceme(), LROW = makeLavenderRow(), CYP = makeCypress(), POSY = makeFlowers();
 const place = (m: THREE.InstancedMesh, i: number, d: THREE.Object3D) => { d.updateMatrix(); m.setMatrixAt(i, d.matrix); };
 const hide = (m: THREE.InstancedMesh, from: number, to: number, d: THREE.Object3D) => { for (let i = from; i < to; i++) { d.position.set(0, -999, 0); d.scale.setScalar(0.0001); place(m, i, d); } };
 const fin = (...ms: THREE.InstancedMesh[]) => ms.forEach(m => { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
@@ -294,7 +285,7 @@ const hWis = (x: number, z: number) => { const r = R_WIS.near(x, z), k = sst((r.
 export const WIS_TUNNEL: [number, number] = [40, 400];   // the tunnel ends well before the stop does: the last seconds are the golden light outside it
 export function WisteriaWorld() {
   const arch = useRef<THREE.InstancedMesh>(null!), leaf = useRef<THREE.InstancedMesh>(null!), rac = useRef<THREE.InstancedMesh>(null!), pet = useRef<THREE.InstancedMesh>(null!), shaft = useRef<THREE.InstancedMesh>(null!);
-  const NA = 80, NL = NA * 9, NRc = NL * 3, NPt = TOUCH ? 600 : 1100, NS = TOUCH ? 12 : 26;
+  const NA = 80, NL = NA * 9, NRc = NL * 3, NPt = 1100, NS = 26;
   const bulbs = useMemo(() => { const o: number[] = [], col: number[] = [], c = new THREE.Color(), v = new THREE.Vector3(), t = new THREE.Vector3(); for (let s = WIS_TUNNEL[0]; s < WIS_TUNNEL[1]; s += 6) { R_WIS.at(s, v, t); const l = Math.hypot(t.x, t.z) || 1, rx = t.z / l, rz = -t.x / l; for (let k = 0; k < 7; k++) { const a = PI * (0.08 + 0.84 * k / 6), r = 5.3; o.push(v.x + rx * Math.cos(a) * r, v.y + Math.sin(a) * r - 0.1, v.z + rz * Math.cos(a) * r); c.set(pickOf(['#fff2c8', '#ffd9f0', '#ffe8a8', '#fff8f0'])); col.push(c.r, c.g, c.b); } } return { p: new Float32Array(o), c: new Float32Array(col) }; }, []);
   useEffect(() => {
     const d = new THREE.Object3D(), c = new THREE.Color(), v = new THREE.Vector3(), t = new THREE.Vector3(); let a = 0, l = 0, r = 0;
@@ -326,8 +317,8 @@ export function WisteriaWorld() {
     <instancedMesh ref={shaft} args={[undefined, undefined, NS]} frustumCulled={false}><planeGeometry args={[1, 1]} /><meshBasicMaterial map={radialTex('rgba(255,244,210,.55)', 'rgba(255,244,210,0)')} transparent depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} fog={false} /></instancedMesh>
     <Glow pts={bulbs.p} colors={bulbs.c} size={1.2} />
     <mesh position={[end.x, 5, end.z]}><planeGeometry args={[34, 24]} /><meshBasicMaterial map={radialTex('rgba(255,248,224,1)', 'rgba(255,236,190,0)')} transparent depthWrite={false} blending={THREE.AdditiveBlending} fog={false} /></mesh>
-    <Drift n={TOUCH ? 50 : 120} color="#ffe6f6" size={0.5} box={[16, 9, 40]} rise={0.05} />
-    <PetalFall n={TOUCH ? 90 : 220} palette={['#f6d6ee', '#e2c8f6', '#ffffff', '#ffd9e6', '#cdb4f0']} size={0.14} box={[12, 9, 24]} speed={0.9} fx="petals" />
+    <Drift n={120} color="#ffe6f6" size={0.5} box={[16, 9, 40]} rise={0.05} />
+    <PetalFall n={220} palette={['#f6d6ee', '#e2c8f6', '#ffffff', '#ffd9e6', '#cdb4f0']} size={0.14} box={[12, 9, 24]} speed={0.9} fx="petals" />
   </>);
 }
 void sst; void mix;

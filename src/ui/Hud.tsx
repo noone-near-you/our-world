@@ -10,8 +10,6 @@ import { unlockAudio, blip, sfx } from '../audio/audio';
 import { setMusicMuted, chooseSong, isMusicMuted, playSoftMusic, startBedroomTheme, warmBirthdayStart, getSongsFor, getSongName, stopMusic } from '../audio/music';
 import { startAmbientIfNeeded, setAmbientWorld, setShowerWater } from '../audio/ambient';
 import { anch } from '../worlds/anchors';
-import { downloadAll } from '../audio/preload';
-import { bdayAssetList } from '../audio/bdayAssets';
 import { freezeAll, unfreezeAll, realSetTimeout, realClearTimeout } from '../freeze';
 
 function useStream(text: string, key: number): [number, () => void] {
@@ -542,8 +540,6 @@ function Intro() {
 
   if (intro === 'security') return <SecurityGate />;
 
-  if (intro === 'loading') return <LoadingGate />;
-
   if (intro === 'welcome') return <WelcomeScreen />;
 
   if (intro === 'story') {
@@ -585,47 +581,15 @@ async function lockCheck(i: number, a: string): Promise<boolean> {
   const r = await fetch('/api/secret', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ i, a }) }); if (!r.ok) throw new Error('lock');
   return !!(await r.json() as { ok?: boolean }).ok;
 }
-/** after the secret questions: with sound → the loading screen (all birthday music is downloaded first); without sound nothing is needed */
-const nextAfterLock = () => (get().soundOn ? 'loading' as const : 'welcome' as const);
-const LOAD_LINES = ['Packing our songs for the road…', 'Tuning the car radio…', 'Wrapping the birthday music…', 'Hanging the fairy lights…', 'Saving a seat for you…', 'Almost ready, my love…'];
-function LoadingGate() {
-  const [p, setP] = useState({ done: 0, total: 0, frac: 0 }), [failed, setFailed] = useState<string[] | null>(null), [run, setRun] = useState(0), [line, setLine] = useState(0);
-  useEffect(() => {
-    let alive = true; const t0 = Date.now(); setFailed(null);
-    void downloadAll(bdayAssetList(), q => { if (alive) setP({ done: q.done, total: q.total, frac: q.frac }); }).then(bad => {
-      if (!alive) return;
-      if (bad.length) { setFailed(bad); return; }
-      setP(q => ({ ...q, frac: 1 })); window.setTimeout(() => { if (alive) set({ intro: 'welcome' }); }, Math.max(700, 1400 - (Date.now() - t0)));   // (never a flash: at least ~1.4 s on screen)
-    });
-    return () => { alive = false; };
-  }, [run]);
-  useEffect(() => { const i = window.setInterval(() => setLine(l => (l + 1) % LOAD_LINES.length), 2600); return () => window.clearInterval(i); }, []);
-  const pct = Math.round(p.frac * 100);
-  return (
-    <div className="gate intro-gate loadgate">
-      <div className="ld-heart" style={{ ['--p' as string]: `${pct}%` }} aria-hidden><svg viewBox="0 0 100 90"><defs><clipPath id="ldc"><rect x="0" y={90 - 90 * p.frac} width="100" height="90" /></clipPath><linearGradient id="ldg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffd1e3" /><stop offset="1" stopColor="#ff6f9f" /></linearGradient></defs><path className="ld-back" d="M50 82 C12 52 6 28 22 14 C34 4 46 10 50 22 C54 10 66 4 78 14 C94 28 88 52 50 82Z" /><path className="ld-fill" clipPath="url(#ldc)" d="M50 82 C12 52 6 28 22 14 C34 4 46 10 50 22 C54 10 66 4 78 14 C94 28 88 52 50 82Z" /></svg></div>
-      <p className="eyebrow ld-eyebrow">{failed ? 'A few songs did not arrive' : 'Getting everything ready'}</p>
-      {failed ? <>
-        <p className="ld-line">Check your internet, then try again. You can also continue — those songs may start a little late.</p>
-        <div className="ld-btns"><button className="sec-key go ld-btn" onClick={() => { blip(480); setRun(r => r + 1); }}>Try again</button><button className="ghost ld-btn" onClick={() => { blip(400); set({ intro: 'welcome' }); }}>Continue anyway</button></div>
-      </> : <>
-        <p className="ld-line" key={line}>{LOAD_LINES[line]}</p>
-        <div className="ld-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{ width: `${pct}%` }} /></div>
-        <p className="ld-pct">{pct}%{p.total ? <span> · {p.done} of {p.total} ready</span> : null}</p>
-        <p className="ld-note">Please keep this screen open</p>
-      </>}
-    </div>
-  );
-}
 function SecurityGate() {
   const [qs, setQs] = useState<string[] | null>(null), [err, setErr] = useState(false), [i, setI] = useState(0), [val, setVal] = useState(''), [bad, setBad] = useState(false), [ok, setOk] = useState(false), [busy, setBusy] = useState(false);
-  const load = () => { setErr(false); lockQuestions().then(q => { if (!q.length) set({ intro: nextAfterLock() }); else setQs(q); }).catch(() => setErr(true)); };   // (no question set on the server → no lock)
+  const load = () => { setErr(false); lockQuestions().then(q => { if (!q.length) set({ intro: 'welcome' }); else setQs(q); }).catch(() => setErr(true)); };   // (no question set on the server → no lock)
   useEffect(load, []);
   const submit = async () => {
     if (!val || ok || busy || !qs) return;
     setBusy(true);
     try {
-      if (await lockCheck(i, val)) { blip(560); setVal(''); setBad(false); if (i + 1 >= qs.length) { setOk(true); blip(700); setTimeout(() => blip(880), 160); setTimeout(() => set({ intro: nextAfterLock() }), 2300); } else setI(i + 1); }
+      if (await lockCheck(i, val)) { blip(560); setVal(''); setBad(false); if (i + 1 >= qs.length) { setOk(true); blip(700); setTimeout(() => blip(880), 160); setTimeout(() => set({ intro: 'welcome' }), 2300); } else setI(i + 1); }
       else { blip(200); setBad(true); setVal(''); setI(0); }
     } catch { setErr(true); }
     setBusy(false);

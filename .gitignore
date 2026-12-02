@@ -34,3 +34,4 @@ public/letter/*.m4a
 public/reasons/voice/*
 !public/reasons/voice/README*
 *.aac
+.dev.vars

@@ -65,7 +65,7 @@ export interface Game {
   musicWorld: string;
   musicSlotByWorld: Record<string, number>;
   musicPlaying: boolean;         // a song is actively playing (for UI pulse)
-  intro: 'start' | 'earphone' | 'brightness' | 'gate' | 'security' | 'loading' | 'welcome' | 'story' | 'done';
+  intro: 'start' | 'earphone' | 'brightness' | 'gate' | 'security' | 'welcome' | 'story' | 'done';
   flowerTold: boolean;           // bedroom: he has told her the story of the rose that blooms for her
   paused: boolean;
   openSongPanel: boolean;  // opening sequence phase

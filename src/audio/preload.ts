@@ -24,77 +24,17 @@ const budget = () => (((navigator as unknown as { deviceMemory?: number }).devic
 /** `plain` = a file of this site itself (not on the media host), e.g. the celebration song */
 const keyOf = (path: string, plain: boolean) => (plain ? path : mediaUrl(path));
 
-/* ---------- the DISK cache (Cache Storage) ----------
- * Every file that has been downloaded once is also kept on the phone's disk. Later reads (the memory plan below, or a second visit) come from there:
- * no network, no CDN wait, no download in the middle of the drive. The loading screen (bdayAssets.ts) fills it before the game opens. */
-const CACHE_NAME = 'ourworld-media-v1';
-let cacheP: Promise<Cache | null> | null = null;
-const getCache = () => (cacheP ??= (typeof caches !== 'undefined' ? caches.open(CACHE_NAME).catch(() => null) : Promise.resolve(null)));
-async function cacheHas(key: string): Promise<boolean> { try { const c = await getCache(); return !!(c && await c.match(key)); } catch { return false; } }
-async function cacheRead(key: string): Promise<Blob | null> {
-  try { const c = await getCache(), r = c && await c.match(key); if (!r) return null; const b = await r.blob(); return b.size > 1024 ? b : null; } catch { return null; }
-}
-async function cacheWrite(key: string, b: Blob) {
-  try { const c = await getCache(); if (c) await c.put(key, new Response(b, { headers: { 'Content-Type': b.type || 'audio/mpeg' } })); } catch { /* disk full / private mode: fine, memory still works */ }
-}
-const okBlob = (b: Blob) => b.size > 1024 && !b.type.startsWith('text/');   // (a missing file can come back as an html page — not audio)
-
 async function fetchBlob(url: string): Promise<Blob | null> {
-  const disk = await cacheRead(url); if (disk) return disk;
   const one = async (u: string) => {
     try {
       const c = new AbortController(), t = window.setTimeout(() => c.abort(), TIMEOUT_MS);
       const r = await fetch(u, { mode: 'cors', signal: c.signal }); window.clearTimeout(t);
       if (!r.ok) return null; const b = await r.blob();
-      return okBlob(b) ? b : null;
+      return b.size > 1024 && !b.type.startsWith('text/') ? b : null;   // (a missing file can come back as an html page — not audio)
     } catch { return null; }
   };
-  let b = await one(url); if (!b) { const alt = mediaFallbackUrl(url); b = alt ? await one(alt) : null; }
-  if (b) void cacheWrite(url, b);
-  return b;
-}
-
-/** download one file with live byte progress (used by the loading screen). A stalled download (no bytes for STALL_MS) is aborted. */
-const STALL_MS = 20000;
-async function streamOne(u: string, onBytes: (got: number, total: number) => void): Promise<Blob | null> {
-  const c = new AbortController(); let idle = 0; const bump = () => { window.clearTimeout(idle); idle = window.setTimeout(() => c.abort(), STALL_MS); };
-  bump();
-  try {
-    const r = await fetch(u, { mode: 'cors', signal: c.signal }); bump(); if (!r.ok) return null;
-    const total = Number(r.headers.get('content-length')) || 0, type = r.headers.get('content-type') || 'audio/mpeg';
-    if (!r.body) { const b = await r.blob(); return okBlob(b) ? b : null; }
-    const rd = r.body.getReader(), parts: BlobPart[] = []; let got = 0;
-    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; bump(); onBytes(got, total); }
-    const b = new Blob(parts, { type }); return okBlob(b) ? b : null;
-  } catch { return null; } finally { window.clearTimeout(idle); }
-}
-
-export interface DlProgress { done: number; total: number; frac: number; failed: string[] }
-/**
- * Make sure every file is on the phone's disk (downloads the missing ones, 3 at a time, primary host then fallback host, one retry round).
- * Resolves with the paths that could NOT be downloaded. onProgress is called often with the overall fraction 0..1.
- */
-export async function downloadAll(paths: string[], onProgress: (p: DlProgress) => void): Promise<string[]> {
-  const list = [...new Set(paths.filter(Boolean))], N = list.length, frac = new Array<number>(N).fill(0), state = new Array<'wait' | 'ok' | 'fail'>(N).fill('wait');
-  const report = () => onProgress({ done: state.filter(x => x === 'ok').length, total: N, frac: N ? frac.reduce((a, b) => a + b, 0) / N : 1, failed: list.filter((_, i) => state[i] === 'fail') });
-  const job = async (i: number) => {
-    const key = mediaUrl(list[i]);
-    if (await cacheHas(key)) { frac[i] = 1; state[i] = 'ok'; report(); return; }
-    const tries = [key, mediaFallbackUrl(key)].filter((x): x is string => !!x);
-    for (let round = 0; round < 2 && state[i] !== 'ok'; round++) {
-      for (const u of tries) {
-        frac[i] = 0;
-        const b = await streamOne(u, (g, t) => { frac[i] = t ? Math.min(0.99, g / t) : Math.min(0.9, frac[i] + 0.01); report(); });
-        if (b) { await cacheWrite(key, b); frac[i] = 1; state[i] = 'ok'; break; }
-      }
-      if (state[i] !== 'ok' && round === 0) await new Promise(r => window.setTimeout(r, 800));
-    }
-    if (state[i] !== 'ok') { frac[i] = 0; state[i] = 'fail'; }
-    report();
-  };
-  let next = 0; report();
-  await Promise.all(Array.from({ length: Math.min(3, N) }, async () => { while (next < N) await job(next++); }));
-  return list.filter((_, i) => state[i] === 'fail');
+  const first = await one(url); if (first) return first;
+  const alt = mediaFallbackUrl(url); return alt ? one(alt) : null;
 }
 
 function kill(e: E) {

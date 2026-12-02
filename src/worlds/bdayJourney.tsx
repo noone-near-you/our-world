@@ -3,15 +3,18 @@ import { RoundedBox } from '@react-three/drei';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { CINE, BDFX } from './anchors';
+import { useGame } from '../state/store';
 import { rnd, pickOf, radialTex, stoneTex, woodTex } from './hpUtil';
 import { PI, cl, sst, mix, SkyDome, StarDome, PetalFall, Sparkles, Butterflies3D, Bursts, Cloud, FireText } from './bdayKit';
 import { PartyFall, BirdFlock } from './bdayFx';
+import { makePine } from './bdayShapes';
 import { RomanticRoad } from './bdayScenic';
 
 /* ================= birthday journey scenery ================= */
 
 /* ---------- the mountain road + terrain (one height function used by everything) ---------- */
 const CTRL: [number, number, number][] = [[0, 0, 40], [0, 0, 0], [0, 0.4, -40], [25, 3, -90], [60, 8, -130], [90, 14, -190], [60, 22, -250], [10, 30, -290], [-40, 40, -330], [-85, 52, -390], [-70, 64, -460], [-20, 76, -520], [40, 90, -560], [100, 104, -620], [130, 118, -700], [100, 130, -780], [40, 140, -850]];
+const PINE = makePine();
 export const ROAD = new THREE.CatmullRomCurve3(CTRL.map(p => new THREE.Vector3(p[0], p[1], p[2])), false, 'catmullrom', 0.5);
 export const ROAD_LEN = ROAD.getLength();
 const RP = ROAD.getSpacedPoints(480);
@@ -54,8 +57,8 @@ export function MountainWorld() {
     dashes.current.instanceMatrix.needsUpdate = true;
     const col = new THREE.Color(); let k = 0, tries = 0;
     while (k < NT && tries++ < 6000) { const x = rnd(-420, 420), z = rnd(-1040, 60), { d: dd } = nearestRoad(x, z); if (dd < 9) continue; const y = terrainH(x, z); if (y > 100) continue; const h = rnd(5, 12);
-      d.position.set(x, y + h * 0.45, z); d.rotation.set(0, rnd(0, 6), 0); d.scale.set(h * 0.28, h, h * 0.28); d.updateMatrix(); trees.current.setMatrixAt(k, d.matrix);
-      d.position.set(x, y + h * 0.78, z); d.scale.set(h * 0.2, h * 0.7, h * 0.2); d.updateMatrix(); trees2.current.setMatrixAt(k, d.matrix);
+      d.position.set(x, y + h * 0.45, z); d.rotation.set(0, rnd(0, 6), 0); d.scale.set(h * 0.36, h, h * 0.36); d.updateMatrix(); trees.current.setMatrixAt(k, d.matrix);
+      d.position.set(x, y + h * 0.78, z); d.scale.setScalar(0.0001); d.updateMatrix(); trees2.current.setMatrixAt(k, d.matrix);
       col.setHSL(0.33 + rnd(-0.03, 0.03), 0.4, rnd(0.18, 0.28)); trees.current.setColorAt(k, col); trees2.current.setColorAt(k, col); k++; }
     for (; k < NT; k++) { d.scale.setScalar(0.0001); d.position.set(0, -999, 0); d.updateMatrix(); trees.current.setMatrixAt(k, d.matrix); trees2.current.setMatrixAt(k, d.matrix); }
     [trees, trees2].forEach(r => { r.current.instanceMatrix.needsUpdate = true; if (r.current.instanceColor) r.current.instanceColor.needsUpdate = true; });
@@ -66,8 +69,8 @@ export function MountainWorld() {
     <mesh geometry={geo}><meshStandardMaterial vertexColors roughness={1} /></mesh>
     <mesh geometry={road}><meshStandardMaterial color="#1d1d22" roughness={0.9} side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} /></mesh>
     <instancedMesh ref={dashes} args={[undefined, undefined, 200]} frustumCulled={false}><boxGeometry args={[1, 1, 1]} /><meshBasicMaterial color="#f0e6c0" /></instancedMesh>
-    <instancedMesh ref={trees} args={[undefined, undefined, NT]} frustumCulled={false}><coneGeometry args={[1, 1, 7]} /><meshStandardMaterial roughness={1} flatShading /></instancedMesh>
-    <instancedMesh ref={trees2} args={[undefined, undefined, NT]} frustumCulled={false}><coneGeometry args={[1, 1, 7]} /><meshStandardMaterial roughness={1} flatShading /></instancedMesh>
+    <instancedMesh ref={trees} args={[undefined, undefined, NT]} frustumCulled={false}><primitive object={PINE} attach="geometry" /><meshStandardMaterial vertexColors roughness={1} /></instancedMesh>
+    <instancedMesh ref={trees2} args={[undefined, undefined, NT]} frustumCulled={false}><primitive object={PINE} attach="geometry" /><meshStandardMaterial vertexColors roughness={1} /></instancedMesh>
     {Array.from({ length: 14 }, (_, i) => <Cloud key={i} p={[rnd(-380, 380), rnd(150, 260), rnd(-1000, -100)]} s={rnd(10, 22)} color="#fff1dc" opacity={0.75} />)}
     <RomanticRoad curve={ROAD} hAt={terrainH} follow={CAR.pos} from={110 / ROAD_LEN} rainbow={[-60, 10, -520, 150]} />
   </>);
@@ -75,6 +78,41 @@ export function MountainWorld() {
 
 /* ---------- the car (a cream vintage open-top jeep). local: forward = +z, x = ±0.42 seats, floor at y = 0.45 ---------- */
 export const CAR = { pos: new THREE.Vector3(0, 0, -10), yaw: PI, pitch: 0, roll: 0, spin: 0, steer: 0, lights: 0 };
+
+/* ---------- the two driving buttons: HEADLIGHT (toggle) and HORN ---------- */
+export const VCTL = { head: true, flash: 0, honks: 0 };
+const vl = new Set<() => void>();
+export const subscribeVctl = (f: () => void) => { vl.add(f); return () => { vl.delete(f); }; };
+export const getHeadOn = () => VCTL.head;
+export function toggleHead() { VCTL.head = !VCTL.head; vl.forEach(f => f()); }
+export function resetVctl() { VCTL.head = true; VCTL.flash = 0; vl.forEach(f => f()); }
+/** the horn also flashes the lamps for a moment (even when they are off), like a real "flash to pass" */
+export function honkFlash() { VCTL.flash = 1; VCTL.honks++; }
+/** 0..1: how brightly the lamps burn right now */
+const headLevel = () => Math.min(1, CAR.lights * (VCTL.head ? 1 : 0) + VCTL.flash);
+const _cOn = new THREE.Color('#fff4c8'), _cOff = new THREE.Color('#8a8a84');
+function tickLamps(dt: number, mats: THREE.MeshBasicMaterial[], base: number) {
+  VCTL.flash = Math.max(0, VCTL.flash - dt * 2.4); const on = headLevel();
+  mats.forEach(m => { if (!m) return; m.opacity = base + (1 - base) * on; m.color.copy(_cOff).lerp(_cOn, on); });
+  return on;
+}
+/** soft light beams + a pool of light on the road ahead of the lamps (local space: forward = +z, road at y = 0) */
+function Beams({ lamps, len = 11, rad = 2.6, pool = [0, 6.5, 4.2, 10], spot = 260 }: { lamps: [number, number, number][]; len?: number; rad?: number; pool?: [number, number, number, number]; spot?: number }) {
+  const geo = useMemo(() => {
+    const g = new THREE.ConeGeometry(rad, len, 22, 1, true); g.translate(0, -len / 2, 0); g.rotateX(-PI / 2); g.rotateX(0.06);
+    const pos = g.attributes.position as THREE.BufferAttribute, col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) { const k = 1 - Math.min(1, pos.getZ(i) / len); col[i * 3] = k * k; col[i * 3 + 1] = k * k * 0.95; col[i * 3 + 2] = k * k * 0.78; }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
+  }, [len, rad]);
+  const mats = useRef<THREE.MeshBasicMaterial[]>([]), pm = useRef<THREE.MeshBasicMaterial>(null!), sp = useRef<THREE.SpotLight>(null!), grp = useRef<THREE.Group>(null!), tex = useMemo(() => radialTex('rgba(255,244,200,1)'), []);
+  useEffect(() => { const g = grp.current, s = sp.current; if (g && s) { s.target.position.set(0, 0, 12); g.add(s.target); return () => { g.remove(s.target); }; } }, []);
+  useFrame(() => { const on = headLevel(); mats.current.forEach(m => { if (m) m.opacity = 0.32 * on; }); if (pm.current) pm.current.opacity = 0.55 * on; if (sp.current) sp.current.intensity = spot * on; if (grp.current) grp.current.visible = on > 0.01; });
+  return (<group ref={grp}>
+    {lamps.map((l, i) => <mesh key={i} position={l} geometry={geo}><meshBasicMaterial ref={m => { if (m) mats.current[i] = m; }} vertexColors transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} fog={false} /></mesh>)}
+    <mesh position={[pool[0], 0.05, pool[1]]} rotation={[-PI / 2, 0, 0]}><planeGeometry args={[pool[2], pool[3]]} /><meshBasicMaterial ref={pm} map={tex} transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} fog={false} /></mesh>
+    <spotLight ref={sp} position={[0, 1.05, lamps[0]?.[2] ?? 1]} angle={0.55} penumbra={0.85} intensity={0} distance={48} decay={1.4} color="#fff0c8" />
+  </group>);
+}
 const _v = new THREE.Vector3(), _e = new THREE.Euler();
 /** world position of a seat (0 = him (driver, left), 1 = her) */
 /** which machine carries them: the cream jeep, or the sports bike (both are driven by the same CAR pose) */
@@ -86,40 +124,135 @@ export function seatPos(i: 0 | 1, out: THREE.Vector3) {
   return out.applyEuler(_e).add(CAR.pos);
 }
 export function carPoint(x: number, y: number, z: number, out: THREE.Vector3) { _e.set(CAR.pitch, CAR.yaw, CAR.roll, 'YXZ'); return out.set(x, y, z).applyEuler(_e).add(CAR.pos); }
+/* ---------- the car: a pearl-cream classic convertible (curved fenders, chrome grille & bumpers, wire wheels, leather seats).
+ *  local: forward = +z, up = +y, origin on the ground. Kept exactly: wheel centres (±0.98, 0.45, ±1.25), seats at x ±0.42 (cushion top ≈ 1.17, z 0.18),
+ *  steering wheel at (0.42, 1.43, 0.72) tilted −0.95 rad — the characters sit and reach for those points. ---------- */
+const CHROME = { color: '#e9edf3', metalness: 0.6, roughness: 0.18, emissive: '#2d3138', emissiveIntensity: 0.55 } as const;
+const GOLDT = { color: '#d9b26a', metalness: 0.6, roughness: 0.25, emissive: '#5a4020', emissiveIntensity: 0.45 } as const;
+const PAINT = { color: '#f1e8d4', roughness: 0.3, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.1 } as const;
+const LEATHER = { color: '#7a2c34', roughness: 0.5, metalness: 0.05 } as const;
+function extr(sh: THREE.Shape, depth: number, bevel = 0.03, steps = 1) { const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 16, steps }); g.translate(0, 0, -depth / 2); return g; }
+function rrect(sh: THREE.Path, cx: number, cy: number, w: number, h: number, r: number) { const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2; sh.moveTo(x0 + r, y0); sh.lineTo(x1 - r, y0); sh.quadraticCurveTo(x1, y0, x1, y0 + r); sh.lineTo(x1, y1 - r); sh.quadraticCurveTo(x1, y1, x1 - r, y1); sh.lineTo(x0 + r, y1); sh.quadraticCurveTo(x0, y1, x0, y1 - r); sh.lineTo(x0, y0 + r); sh.quadraticCurveTo(x0, y0, x0 + r, y0); }
+let CARG: ReturnType<typeof buildCarGeos> | null = null;
+function buildCarGeos() {
+  const ca = Math.cos(Math.asin(0.1 / 0.52)), aS = Math.asin(0.1 / 0.52), cf = Math.cos(Math.asin(0.09 / 0.55)), aF = Math.asin(0.09 / 0.55);
+  // the body side (thin panel with the wheel arches cut out and a low cut-away where they sit)
+  const sl = new THREE.Shape(); sl.moveTo(-2.02, 0.55); sl.quadraticCurveTo(-2.1, 0.78, -2.06, 0.97); sl.quadraticCurveTo(-1.5, 1.04, -0.7, 1.0); sl.quadraticCurveTo(-0.3, 0.9, 0.1, 0.9); sl.quadraticCurveTo(0.6, 0.9, 0.9, 1.04); sl.quadraticCurveTo(1.6, 1.07, 2.14, 0.99); sl.quadraticCurveTo(2.33, 0.92, 2.3, 0.7); sl.lineTo(2.28, 0.55);
+  sl.lineTo(1.25 + 0.52 * ca, 0.55); sl.absarc(1.25, 0.45, 0.52, aS, PI - aS, false); sl.lineTo(-1.25 + 0.52 * ca, 0.55); sl.absarc(-1.25, 0.45, 0.52, aS, PI - aS, false); sl.lineTo(-2.02, 0.55);
+  const slab = extr(sl, 0.08, 0.02); slab.rotateY(-PI / 2);
+  // front fender: flows from the door, crowns over the wheel and runs out to the nose
+  const ff = new THREE.Shape(); ff.moveTo(0.6, 0.54); ff.quadraticCurveTo(0.62, 1.0, 1.0, 1.03); ff.quadraticCurveTo(1.7, 1.1, 2.14, 0.97); ff.quadraticCurveTo(2.36, 0.88, 2.32, 0.66); ff.lineTo(2.3, 0.54);
+  ff.lineTo(1.25 + 0.55 * cf, 0.54); ff.absarc(1.25, 0.45, 0.55, aF, PI - aF, false); ff.lineTo(0.6, 0.54);
+  const fenderF = extr(ff, 0.3, 0.035); fenderF.rotateY(-PI / 2);
+  // rear fender: a long teardrop
+  const fr = new THREE.Shape(); fr.moveTo(-0.6, 0.54); fr.quadraticCurveTo(-0.62, 1.0, -0.95, 1.04); fr.quadraticCurveTo(-1.6, 1.12, -2.0, 1.02); fr.quadraticCurveTo(-2.19, 0.96, -2.15, 0.7); fr.lineTo(-2.13, 0.54);
+  fr.lineTo(-1.25 - 0.55 * cf, 0.54); fr.absarc(-1.25, 0.45, 0.55, PI - aF, aF, true); fr.lineTo(-0.6, 0.54);
+  const fenderR = extr(fr, 0.3, 0.035); fenderR.rotateY(-PI / 2);
+  // crowned hood and boot lid (cross-section arch, extruded along the car and tapered at the ends)
+  const crown = (w: number, y0: number, ye: number, yc: number, len: number, endFront: boolean) => {
+    const c = new THREE.Shape(); c.moveTo(-w / 2, y0); c.lineTo(-w / 2, ye); c.quadraticCurveTo(0, yc, w / 2, ye); c.lineTo(w / 2, y0); c.closePath();
+    const g = extr(c, len, 0.03, 8), pos = g.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) { const tz = (pos.getZ(i) + len / 2) / len, t = Math.max(0, Math.min(1, endFront ? (tz - 0.5) / 0.5 : (0.5 - tz) / 0.5)), k = t * t; pos.setY(i, pos.getY(i) - (endFront ? 0.11 : 0.09) * k); pos.setX(i, pos.getX(i) * (1 - (endFront ? 0.1 : 0.12) * k)); }
+    g.computeVertexNormals(); return g;
+  };
+  const hood = crown(1.62, 0.8, 1.0, 1.22, 1.45, true), trunk = crown(1.62, 0.8, 0.97, 1.13, 1.42, false);
+  // the tyre: rounded shoulders, then turned so its axle runs along x
+  const tire = new THREE.LatheGeometry([[0.27, -0.15], [0.4, -0.15], [0.44, -0.12], [0.455, -0.06], [0.455, 0.06], [0.44, 0.12], [0.4, 0.15], [0.27, 0.15]].map(([r, y]) => new THREE.Vector2(r, y)), 32); tire.rotateZ(PI / 2);
+  // bow-shaped chrome bumpers
+  const bF = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.98, 0.56, 2.2], [-0.55, 0.52, 2.38], [0, 0.52, 2.43], [0.55, 0.52, 2.38], [0.98, 0.56, 2.2]].map(([x, y, z]) => new THREE.Vector3(x, y, z))), 28, 0.055, 10, false);
+  const bR = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.98, 0.58, -2.1], [-0.55, 0.54, -2.26], [0, 0.54, -2.3], [0.55, 0.54, -2.26], [0.98, 0.58, -2.1]].map(([x, y, z]) => new THREE.Vector3(x, y, z))), 28, 0.055, 10, false);
+  // the grille frame
+  const gr = new THREE.Shape(); rrect(gr, 0, 0, 0.9, 0.46, 0.12); const hole = new THREE.Path(); rrect(hole, 0, 0, 0.8, 0.36, 0.09); gr.holes.push(hole); const grille = extr(gr, 0.04, 0.012);
+  const cushion = new THREE.CapsuleGeometry(0.13, 0.46, 6, 14); cushion.rotateZ(PI / 2);
+  return { slab, fenderF, fenderR, hood, trunk, tire, bF, bR, grille, cushion };
+}
+function plateTex() { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const x = cv.getContext('2d')!; x.fillStyle = '#f7f1df'; x.fillRect(0, 0, 256, 128); x.strokeStyle = '#7a2c34'; x.lineWidth = 6; x.strokeRect(6, 6, 244, 116); x.fillStyle = '#7a2c34'; x.font = 'italic 700 58px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('FOREVER', 128, 66); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; }
 export function Car() {
-  const g = useRef<THREE.Group>(null!), wl = useRef<THREE.Group[]>([]), fr = useRef<THREE.Group[]>([]), hl = useRef<THREE.MeshBasicMaterial>(null!);
-  useFrame(() => {
+  const g = useRef<THREE.Group>(null!), wl = useRef<THREE.Group[]>([]), fr = useRef<THREE.Group[]>([]), hl = useRef<THREE.MeshBasicMaterial[]>([]);
+  const G = useMemo(() => CARG ?? (CARG = buildCarGeos()), []), plate = useMemo(() => plateTex(), []);
+  useFrame((_, dt) => {
     if (!g.current) return; g.current.position.copy(CAR.pos); g.current.rotation.set(CAR.pitch, CAR.yaw, CAR.roll, 'YXZ');
     wl.current.forEach(w => { if (w) w.rotation.x = CAR.spin; }); fr.current.forEach(w => { if (w) w.rotation.y = CAR.steer; });
-    if (hl.current) hl.current.opacity = 0.25 + 0.75 * CAR.lights;
+    tickLamps(Math.min(dt, 0.05), hl.current, 0.25);
   });
-  const body = '#efe6d2', chrome = '#cfd3da', leather = '#7a2c2c';
+  const trim = { color: '#7a5a3a', roughness: 0.45, metalness: 0.1 } as const;
   return (
     <group ref={g}>
-      <mesh position={[0, 0.45, 0]}><boxGeometry args={[1.7, 0.14, 4.1]} /><meshStandardMaterial color="#2a2a2e" roughness={0.8} /></mesh>
-      {[-0.9, 0.9].map(x => <mesh key={x} position={[x, 0.86, -0.3]}><boxGeometry args={[0.12, 0.82, 3.3]} /><meshStandardMaterial color={body} roughness={0.35} metalness={0.2} /></mesh>)}
-      <mesh position={[0, 0.82, 1.55]}><boxGeometry args={[1.9, 0.74, 1.5]} /><meshStandardMaterial color={body} roughness={0.35} metalness={0.2} /></mesh>
-      <mesh position={[0, 1.2, 1.55]}><boxGeometry args={[1.8, 0.05, 1.3]} /><meshStandardMaterial color="#e2d8c2" roughness={0.4} metalness={0.2} /></mesh>
-      <mesh position={[0, 0.86, -1.95]}><boxGeometry args={[1.9, 0.82, 0.14]} /><meshStandardMaterial color={body} roughness={0.35} metalness={0.2} /></mesh>
-      <mesh position={[0, 0.7, 2.32]}><boxGeometry args={[1.9, 0.5, 0.12]} /><meshStandardMaterial color={chrome} metalness={0.8} roughness={0.25} /></mesh>
-      {[-1, 1].map(s => <mesh key={`h${s}`} position={[s * 0.62, 0.98, 2.34]}><sphereGeometry args={[0.2, 12, 10]} /><meshBasicMaterial ref={s > 0 ? hl : undefined} color="#fff4c8" transparent opacity={0.9} /></mesh>)}
-      {[-1, 1].map(s => <mesh key={`t${s}`} position={[s * 0.7, 0.92, -2.03]}><boxGeometry args={[0.24, 0.14, 0.04]} /><meshBasicMaterial color="#ff3030" /></mesh>)}
-      <mesh position={[0, 1.0, 2.9]} rotation={[0, PI, 0]}><planeGeometry args={[4.5, 2.6]} /><meshBasicMaterial map={radialTex('rgba(255,240,190,.55)')} transparent depthWrite={false} blending={THREE.AdditiveBlending} opacity={0.7} /></mesh>
-      {/* seats */}
-      {[-0.42, 0.42].map(x => <group key={x}><mesh position={[x, 1.095, 0.18]}><boxGeometry args={[0.74, 0.15, 0.72]} /><meshStandardMaterial color={leather} roughness={0.7} /></mesh><mesh position={[x, 1.52, -0.22]} rotation={[-0.12, 0, 0]}><boxGeometry args={[0.74, 0.8, 0.14]} /><meshStandardMaterial color={leather} roughness={0.7} /></mesh></group>)}
-      <mesh position={[0, 1.095, -1.15]}><boxGeometry args={[1.6, 0.15, 0.7]} /><meshStandardMaterial color={leather} roughness={0.7} /></mesh>
-      <mesh position={[0, 1.5, -1.52]}><boxGeometry args={[1.6, 0.75, 0.14]} /><meshStandardMaterial color={leather} roughness={0.7} /></mesh>
-      {/* dashboard, wheel, windscreen */}
-      <mesh position={[0, 1.1, 1.0]}><boxGeometry args={[1.7, 0.5, 0.3]} /><meshStandardMaterial color="#2a2420" roughness={0.6} /></mesh>
-      <mesh position={[0.42, 1.43, 0.72]} rotation={[-0.95, 0, 0]}><torusGeometry args={[0.2, 0.025, 8, 24]} /><meshStandardMaterial color="#1a1a1a" /></mesh>
+      {/* chassis, floor and carpet */}
+      <mesh position={[0, 0.45, 0]}><boxGeometry args={[1.7, 0.14, 4.1]} /><meshStandardMaterial color="#1d1d21" roughness={0.8} /></mesh>
+      <mesh position={[0, 0.535, 0.05]}><boxGeometry args={[1.5, 0.03, 2.2]} /><meshStandardMaterial color="#4a3030" roughness={0.95} /></mesh>
+      <mesh position={[0, 0.36, 0]}><boxGeometry args={[1.5, 0.14, 4.0]} /><meshStandardMaterial color="#121214" roughness={0.9} /></mesh>
+      {/* body: side panels, fenders, hood, boot lid */}
+      {[-1, 1].map(sx => <group key={`b${sx}`}>
+        <mesh position={[sx * 0.84, 0, 0]} geometry={G.slab}><meshPhysicalMaterial {...PAINT} /></mesh>
+        <mesh position={[sx * 0.95, 0, 0]} geometry={G.fenderF}><meshPhysicalMaterial {...PAINT} /></mesh>
+        <mesh position={[sx * 0.95, 0, 0]} geometry={G.fenderR}><meshPhysicalMaterial {...PAINT} /></mesh>
+        <mesh position={[sx * 0.915, 0.83, -0.02]} rotation={[0, 0, 0]}><boxGeometry args={[0.02, 0.014, 1.5]} /><meshStandardMaterial {...GOLDT} /></mesh>
+        <mesh position={[sx * 0.9, 0.57, 0]}><boxGeometry args={[0.12, 0.03, 1.14]} /><meshStandardMaterial {...CHROME} /></mesh>
+        <mesh position={[sx * 0.9, 0.95, -0.1]}><boxGeometry args={[0.025, 0.035, 0.2]} /><meshStandardMaterial {...CHROME} /></mesh>
+        <mesh position={[sx * 0.89, 0.78, 0.66]}><boxGeometry args={[0.012, 0.42, 0.012]} /><meshStandardMaterial color="#2a2a2a" /></mesh>
+        <mesh position={[sx * 0.89, 0.78, -0.64]}><boxGeometry args={[0.012, 0.42, 0.012]} /><meshStandardMaterial color="#2a2a2a" /></mesh>
+        <mesh position={[sx * 0.79, 0.93, 0.1]}><boxGeometry args={[0.1, 0.04, 1.1]} /><meshStandardMaterial {...LEATHER} /></mesh>
+      </group>)}
+      <mesh position={[0, 0, 1.675]} geometry={G.hood}><meshPhysicalMaterial {...PAINT} /></mesh>
+      <mesh position={[0, 0, -1.41]} geometry={G.trunk}><meshPhysicalMaterial {...PAINT} /></mesh>
+      <mesh position={[0, 1.12, 2.05]}><boxGeometry args={[0.03, 0.012, 0.9]} /><meshStandardMaterial {...CHROME} /></mesh>
+      <mesh position={[0, 1.13, 2.38]} rotation={[1.2, 0, 0]}><coneGeometry args={[0.04, 0.12, 6]} /><meshStandardMaterial {...CHROME} /></mesh>
+      {/* nose: dark radiator opening, chrome grille, bumpers */}
+      <mesh position={[0, 0.78, 2.3]}><boxGeometry args={[1.56, 0.42, 0.05]} /><meshStandardMaterial color="#0e0e10" roughness={0.7} /></mesh>
+      <mesh position={[0, 0.78, 2.36]} geometry={G.grille}><meshStandardMaterial {...CHROME} /></mesh>
+      {Array.from({ length: 9 }, (_, i) => <mesh key={i} position={[(i - 4) * 0.082, 0.78, 2.345]}><boxGeometry args={[0.014, 0.35, 0.02]} /><meshStandardMaterial {...CHROME} /></mesh>)}
+      <mesh geometry={G.bF}><meshStandardMaterial {...CHROME} /></mesh><mesh geometry={G.bR}><meshStandardMaterial {...CHROME} /></mesh>
+      {[-0.4, 0.4].map(x => <mesh key={`o${x}`} position={[x, 0.53, 2.43]} rotation={[PI / 2, 0, 0]}><capsuleGeometry args={[0.045, 0.09, 4, 8]} /><meshStandardMaterial {...CHROME} /></mesh>)}
+      {[-0.4, 0.4].map(x => <mesh key={`r${x}`} position={[x, 0.55, -2.31]} rotation={[PI / 2, 0, 0]}><capsuleGeometry args={[0.04, 0.08, 4, 8]} /><meshStandardMaterial {...CHROME} /></mesh>)}
+      <mesh position={[0, 0.7, -2.24]} rotation={[0, PI, 0]}><planeGeometry args={[0.46, 0.23]} /><meshStandardMaterial map={plate} roughness={0.6} /></mesh>
+      <mesh position={[-0.55, 0.4, -2.18]} rotation={[PI / 2, 0, 0]}><cylinderGeometry args={[0.045, 0.05, 0.34, 12]} /><meshStandardMaterial {...CHROME} /></mesh>
+      {/* headlamps on chrome pods, tail lamps */}
+      {[-1, 1].map(s => <group key={`h${s}`} position={[s * 0.66, 1.03, 2.04]}>
+        <mesh position={[0, -0.1, 0]}><cylinderGeometry args={[0.07, 0.1, 0.16, 12]} /><meshStandardMaterial {...CHROME} /></mesh>
+        <mesh rotation={[PI / 2, 0, 0]} position={[0, 0.02, 0.05]}><cylinderGeometry args={[0.2, 0.17, 0.18, 22]} /><meshStandardMaterial {...CHROME} /></mesh>
+        <mesh position={[0, 0.02, 0.14]}><sphereGeometry args={[0.165, 18, 14]} /><meshBasicMaterial ref={m => { if (m) hl.current[s > 0 ? 1 : 0] = m; }} color="#fff4c8" transparent opacity={0.9} /></mesh>
+        <mesh position={[0, 0.02, 0.145]} rotation={[0, 0, 0]}><torusGeometry args={[0.172, 0.014, 8, 26]} /><meshStandardMaterial {...CHROME} /></mesh>
+      </group>)}
+      <Beams lamps={[[-0.66, 1.05, 2.4], [0.66, 1.05, 2.4]]} len={12} rad={2.2} pool={[0, 7.5, 5, 11]} spot={300} />
+      {[-1, 1].map(s => <group key={`t${s}`} position={[s * 0.8, 0.93, -2.15]}><mesh scale={[0.08, 0.11, 0.07]}><sphereGeometry args={[1, 12, 10]} /><meshStandardMaterial color="#d8142a" emissive="#ff2a3a" emissiveIntensity={0.75} roughness={0.3} /></mesh><mesh position={[0, 0, 0.05]} scale={[0.1, 0.13, 0.03]}><sphereGeometry args={[1, 10, 8]} /><meshStandardMaterial {...CHROME} /></mesh></group>)}
+      {/* seats: two leather buckets and a rear bench, rolled and cushioned */}
+      {[-0.42, 0.42].map(x => <group key={x}>
+        <mesh position={[x, 1.06, 0.18]} geometry={G.cushion} scale={[1, 1, 2.8]}><meshStandardMaterial {...LEATHER} /></mesh>
+        <mesh position={[x, 1.5, -0.24]} rotation={[-0.14, 0, 0]} geometry={G.cushion} scale={[1, 3.1, 1.05]}><meshStandardMaterial {...LEATHER} /></mesh>
+        <mesh position={[x, 1.98, -0.32]} rotation={[-0.14, 0, 0]} geometry={G.cushion} scale={[0.8, 0.9, 0.9]}><meshStandardMaterial {...LEATHER} /></mesh>
+      </group>)}
+      <mesh position={[0, 1.06, -1.12]} geometry={G.cushion} scale={[2.05, 1, 3.0]}><meshStandardMaterial {...LEATHER} /></mesh>
+      <mesh position={[0, 1.46, -1.5]} rotation={[-0.1, 0, 0]} geometry={G.cushion} scale={[2.05, 2.7, 1.0]}><meshStandardMaterial {...LEATHER} /></mesh>
+      {/* dashboard: padded top, walnut panel, dials, radio; steering wheel + column; gear lever */}
+      <mesh position={[0, 1.1, 1.0]}><boxGeometry args={[1.7, 0.5, 0.3]} /><meshStandardMaterial color="#2a2420" roughness={0.55} /></mesh>
+      <mesh position={[0, 1.2, 0.845]}><boxGeometry args={[1.5, 0.2, 0.02]} /><meshStandardMaterial {...trim} /></mesh>
+      {[0.42, 0.2].map((x, i) => <group key={x} position={[x, 1.2, 0.83]}><mesh rotation={[PI / 2, 0, 0]}><cylinderGeometry args={[i ? 0.06 : 0.085, i ? 0.06 : 0.085, 0.03, 20]} /><meshStandardMaterial {...CHROME} /></mesh><mesh position={[0, 0, -0.018]} rotation={[0, PI, 0]}><circleGeometry args={[i ? 0.05 : 0.074, 20]} /><meshBasicMaterial color="#f4ead2" /></mesh></group>)}
+      <mesh position={[-0.2, 1.2, 0.83]}><boxGeometry args={[0.5, 0.11, 0.03]} /><meshStandardMaterial {...CHROME} /></mesh>
+      <mesh position={[0.42, 1.43, 0.72]} rotation={[-0.95, 0, 0]}><torusGeometry args={[0.2, 0.025, 10, 28]} /><meshStandardMaterial color="#3b2a1c" roughness={0.45} /></mesh>
+      <mesh position={[0.42, 1.43, 0.72]} rotation={[-0.95, 0, 0]}><torusGeometry args={[0.13, 0.008, 6, 24]} /><meshStandardMaterial {...CHROME} /></mesh>
+      {[0, 2.09, 4.19].map((a, i) => <mesh key={i} position={[0.42, 1.43, 0.72]} rotation={[-0.95, 0, a]}><boxGeometry args={[0.012, 0.38, 0.012]} /><meshStandardMaterial {...CHROME} /></mesh>)}
+      <mesh position={[0.42, 1.43, 0.72]} rotation={[-0.95, 0, 0]}><cylinderGeometry args={[0.035, 0.035, 0.03, 14]} /><meshStandardMaterial {...GOLDT} /></mesh>
+      <mesh position={[0.42, 1.27, 0.84]} rotation={[-0.95, 0, 0]}><cylinderGeometry args={[0.018, 0.018, 0.3, 8]} /><meshStandardMaterial color="#222" /></mesh>
+      <mesh position={[0, 0.85, 0.48]}><cylinderGeometry args={[0.012, 0.012, 0.3, 8]} /><meshStandardMaterial {...CHROME} /></mesh><mesh position={[0, 1.02, 0.48]}><sphereGeometry args={[0.035, 10, 8]} /><meshStandardMaterial {...CHROME} /></mesh>
+      {/* windscreen: chrome frame, glass, mirror; side mirrors */}
       <mesh position={[0, 1.62, 1.1]} rotation={[-0.35, 0, 0]}><planeGeometry args={[1.76, 0.72]} /><meshStandardMaterial color="#9fd0ff" transparent opacity={0.16} side={THREE.DoubleSide} depthWrite={false} /></mesh>
-      {[-0.9, 0.9].map(x => <mesh key={`p${x}`} position={[x, 1.62, 1.1]} rotation={[-0.35, 0, 0]}><boxGeometry args={[0.05, 0.78, 0.05]} /><meshStandardMaterial color={chrome} metalness={0.8} roughness={0.25} /></mesh>)}
-      <mesh position={[0, 1.99, 1.0]}><boxGeometry args={[1.86, 0.05, 0.05]} /><meshStandardMaterial color={chrome} metalness={0.8} roughness={0.25} /></mesh>
-      {/* wheels */}
+      {[-0.9, 0.9].map(x => <mesh key={`p${x}`} position={[x, 1.62, 1.1]} rotation={[-0.35, 0, 0]}><cylinderGeometry args={[0.024, 0.03, 0.8, 10]} /><meshStandardMaterial {...CHROME} /></mesh>)}
+      <mesh position={[0, 1.99, 1.0]} rotation={[0, 0, PI / 2]}><cylinderGeometry args={[0.025, 0.025, 1.86, 10]} /><meshStandardMaterial {...CHROME} /></mesh>
+      <mesh position={[0, 1.27, 1.15]} rotation={[-0.35, 0, 0]}><boxGeometry args={[1.86, 0.04, 0.05]} /><meshStandardMaterial {...CHROME} /></mesh>
+      <mesh position={[0, 1.86, 0.98]}><boxGeometry args={[0.2, 0.07, 0.03]} /><meshStandardMaterial color="#1a1a1a" /></mesh>
+      {[-1, 1].map(s => <group key={`m${s}`} position={[s * 0.98, 1.2, 0.95]}><mesh position={[-s * 0.04, 0, 0]} rotation={[0, 0, PI / 2]}><cylinderGeometry args={[0.008, 0.008, 0.1, 6]} /><meshStandardMaterial {...CHROME} /></mesh><mesh position={[s * 0.02, 0.01, 0]} scale={[0.35, 1, 0.8]}><sphereGeometry args={[0.07, 12, 10]} /><meshStandardMaterial {...CHROME} /></mesh></group>)}
+      {/* wheels: whitewall tyres on chrome wire wheels */}
       {[[-1, 1.25], [1, 1.25], [-1, -1.25], [1, -1.25]].map(([sx, z], i) => <group key={i} ref={r => { if (r && z > 0) fr.current[i] = r; }} position={[sx * 0.98, 0.45, z]}>
-        <group ref={r => { if (r) wl.current[i] = r; }}><mesh rotation={[0, 0, PI / 2]}><cylinderGeometry args={[0.45, 0.45, 0.3, 18]} /><meshStandardMaterial color="#141416" roughness={0.9} /></mesh>
-          <mesh rotation={[0, 0, PI / 2]} position={[sx * 0.02, 0, 0]}><cylinderGeometry args={[0.24, 0.24, 0.32, 14]} /><meshStandardMaterial color={chrome} metalness={0.8} roughness={0.3} /></mesh>
-          <mesh position={[sx * 0.17, 0, 0]}><boxGeometry args={[0.02, 0.07, 0.8]} /><meshStandardMaterial color="#9a9aa2" /></mesh></group></group>)}
+        <group ref={r => { if (r) wl.current[i] = r; }}>
+          <mesh geometry={G.tire}><meshStandardMaterial color="#141416" roughness={0.9} /></mesh>
+          {[-1, 1].map(f => <group key={f} position={[f * 0.152, 0, 0]} rotation={[0, f * PI / 2, 0]}>
+            <mesh><ringGeometry args={[0.3, 0.385, 36]} /><meshStandardMaterial color="#f4f1e8" roughness={0.6} side={THREE.DoubleSide} /></mesh>
+            <mesh position={[0, 0, -0.012]}><circleGeometry args={[0.3, 30]} /><meshStandardMaterial color="#cfd3da" metalness={0.5} roughness={0.35} emissive="#2d3138" emissiveIntensity={0.4} /></mesh>
+            {Array.from({ length: 12 }, (_, k) => <mesh key={k} position={[0, 0, 0.004]} rotation={[0, 0, (k * PI) / 12]}><boxGeometry args={[0.6, 0.009, 0.006]} /><meshStandardMaterial {...CHROME} /></mesh>)}
+            <mesh position={[0, 0, 0.012]} scale={[1, 1, 0.55]}><sphereGeometry args={[0.1, 16, 10]} /><meshStandardMaterial {...CHROME} /></mesh>
+          </group>)}
+        </group></group>)}
     </group>
   );
 }
@@ -132,7 +265,7 @@ export const BIKE_SCALE = 1.25, BIKE_WHEEL = 0.345 * BIKE_SCALE;
 export const BIKE_BRAND = 'VELOCE', BIKE_MODEL = 'SUPERSPORT 1000', BIKE_NUM = '14';
 const mkTex = (w: number, h: number, draw: (x: CanvasRenderingContext2D) => void) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d')!; draw(x); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
 export function Bike() {
-  const g = useRef<THREE.Group>(null!), wl = useRef<THREE.Group[]>([]), fr = useRef<THREE.Group[]>([]), hl = useRef<THREE.MeshBasicMaterial>(null!);
+  const g = useRef<THREE.Group>(null!), wl = useRef<THREE.Group[]>([]), fr = useRef<THREE.Group[]>([]), hl = useRef<THREE.MeshBasicMaterial[]>([]);
   const tex = useMemo(() => ({
     // lower fairing (white): the name, a thin model line under it and a crimson swoosh — reads front → back along the bike
     fair: mkTex(1024, 256, x => {
@@ -149,10 +282,10 @@ export function Bike() {
       x.textBaseline = 'middle'; x.textAlign = 'left'; x.font = 'italic 900 62px "Arial Black", Impact, sans-serif'; x.fillText(BIKE_BRAND, 150, 66);
     }),
   }), []);
-  useFrame(() => {
+  useFrame((_, dt) => {
     if (!g.current) return; g.current.position.copy(CAR.pos); g.current.rotation.set(CAR.pitch, CAR.yaw, CAR.roll, 'YXZ');
     wl.current.forEach(w => { if (w) w.rotation.x = CAR.spin; }); fr.current.forEach(w => { if (w) w.rotation.y = CAR.steer; });
-    if (hl.current) hl.current.opacity = 0.35 + 0.65 * CAR.lights;
+    tickLamps(Math.min(dt, 0.05), hl.current, 0.35);
   });
   const red = { color: '#c8102e', roughness: 0.22, metalness: 0.45 }, pearl = { color: '#f2ede4', roughness: 0.3, metalness: 0.25 }, dark = { color: '#14141a', roughness: 0.5, metalness: 0.45 }, engine = { color: '#2b2c33', roughness: 0.45, metalness: 0.7 };
   const gold = { color: '#d9a93a', roughness: 0.25, metalness: 0.85 }, chrome = { color: '#c9cdd5', roughness: 0.25, metalness: 0.9 }, rubber = { color: '#0c0c0f', roughness: 0.95, metalness: 0.0 }, seat = { color: '#1a1a1f', roughness: 0.85 };
@@ -194,7 +327,8 @@ export function Bike() {
       {dec(tex.fair, 1, 0.172, 0.5, 0.25, 0.56, 0.14)}{dec(tex.fair, -1, 0.172, 0.5, 0.25, 0.56, 0.14)}
       {RB([0, 0.91, 0.57], [0.3, 0.26, 0.52], red, 0.245, 0.09)}
       <mesh position={[0, 1.12, 0.51]} rotation={[-0.95, 0, 0]}><planeGeometry args={[0.26, 0.28]} /><meshStandardMaterial color="#7fa8c8" transparent opacity={0.32} side={THREE.DoubleSide} depthWrite={false} /></mesh>
-      {[-1, 1].map(sx => <mesh key={`hl${sx}`} position={[sx * 0.09, 0.85, 0.81]} rotation={[0.245, 0, sx * 0.25]}><boxGeometry args={[0.12, 0.045, 0.05]} /><meshBasicMaterial ref={sx > 0 ? hl : undefined} color="#fff6d0" transparent opacity={0.9} /></mesh>)}
+      {[-1, 1].map(sx => <mesh key={`hl${sx}`} position={[sx * 0.09, 0.85, 0.81]} rotation={[0.245, 0, sx * 0.25]}><boxGeometry args={[0.12, 0.045, 0.05]} /><meshBasicMaterial ref={m => { if (m) hl.current[sx > 0 ? 1 : 0] = m; }} color="#fff6d0" transparent opacity={0.9} /></mesh>)}
+      <Beams lamps={[[0, 0.86, 0.95]]} len={10} rad={1.5} pool={[0, 6, 3, 9]} spot={220} />
       {RB([0, 0.79, 0.85], [0.1, 0.05, 0.05], dark, 0.245, 0.015)}
       {/* tank (the little badge on its sides), seats, tail */}
       <group position={[0, 0.95, 0.2]} rotation={[-0.12, 0, 0]}>
@@ -216,7 +350,7 @@ export function Bike() {
   );
 }
 /** whichever machine she chose */
-export function Vehicle() { return VEH.bike ? <Bike /> : <Car />; }
+export function Vehicle() { const bike = useGame(g => g.bdBike); return bike ? <Bike /> : <Car />; }
 
 /* ---------- the rounded ride: one great mountain, a road that spirals right round it, ringed by blue peaks ---------- */
 const LH = 130, LR0 = 125;
@@ -270,7 +404,7 @@ export function LoopMountain() {
     <mesh geometry={geo}><meshStandardMaterial vertexColors roughness={1} flatShading /></mesh>
     <mesh geometry={road}><meshStandardMaterial color="#26262b" roughness={0.9} side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} /></mesh>
     <instancedMesh ref={dashes} args={[undefined, undefined, ND]} frustumCulled={false}><boxGeometry args={[1, 1, 1]} /><meshBasicMaterial color="#f0e6c0" /></instancedMesh>
-    <instancedMesh ref={trees} args={[undefined, undefined, NT]} frustumCulled={false}><coneGeometry args={[1, 1, 7]} /><meshStandardMaterial roughness={1} flatShading /></instancedMesh>
+    <instancedMesh ref={trees} args={[undefined, undefined, NT]} frustumCulled={false}><primitive object={PINE} attach="geometry" /><meshStandardMaterial vertexColors roughness={1} /></instancedMesh>
     {Array.from({ length: 22 }, (_, i) => { const a = i * 2.4, r = 150 + (i % 5) * 45; return <Cloud key={i} p={[Math.cos(a) * r, 55 + (i % 4) * 22, Math.sin(a) * r]} s={rnd(12, 24)} color="#fff1dc" opacity={0.72} />; })}
     <BirdFlock ambient={4} center={[40, 95, 20]} />
     <RomanticRoad curve={LOOP} hAt={loopH} follow={CAR.pos} trees={300} from={0.03} />

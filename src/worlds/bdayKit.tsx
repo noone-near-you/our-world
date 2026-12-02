@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { CINE, BDFX } from './anchors';
 import { rnd, pickOf, radialTex } from './hpUtil';
 import { fireworkSfx } from '../audio/proposalAudio';
+import { endSfx } from '../audio/audio';
 
 /* ================= birthday journey: shared building blocks ================= */
 export const PI = Math.PI;
@@ -128,7 +129,7 @@ const MAXP = 2600;
 const PAL: [string, string][] = [['#ffd36b', '#fff2c0'], ['#ff7fb5', '#ffd0e4'], ['#ffffff', '#cfe8ff'], ['#7fc8ff', '#d8f0ff'], ['#b48cff', '#ecdcff'], ['#ff6a6a', '#ffd0c0'], ['#7dffb0', '#e0ffe8']];
 export function Bursts({ at = [0, 40, -60] as [number, number, number], spread = 70, hy = [10, 45] as [number, number], depth = [-25, 10] as [number, number], scale = 1, around = null as null | [number, number] }) {
   const pts = useRef<THREE.Points>(null!), tex = useMemo(() => radialTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), []);
-  const S = useMemo(() => ({ pos: new Float32Array(MAXP * 3).fill(-9999), col: new Float32Array(MAXP * 3), vel: new Float32Array(MAXP * 3), life: new Float32Array(MAXP), max: new Float32Array(MAXP), base: new Float32Array(MAXP * 3), drag: new Float32Array(MAXP), grav: new Float32Array(MAXP), next: 0, tNext: 0 }), []);
+  const S = useMemo(() => ({ pos: new Float32Array(MAXP * 3).fill(-9999), col: new Float32Array(MAXP * 3), vel: new Float32Array(MAXP * 3), life: new Float32Array(MAXP), max: new Float32Array(MAXP), base: new Float32Array(MAXP * 3), drag: new Float32Array(MAXP), grav: new Float32Array(MAXP), next: 0, tNext: 0, wasOn: false }), []);
   const ca = useMemo(() => new THREE.Color(), []), cb = useMemo(() => new THREE.Color(), []), rv = useMemo(() => new THREE.Vector3(), []), uv = useMemo(() => new THREE.Vector3(0, 1, 0), []);
   const spawn = (x: number, y: number, z: number, vx: number, vy: number, vz: number, c: THREE.Color, life: number, drag: number, grav: number) => { const k = S.next++ % MAXP; S.pos[k * 3] = x; S.pos[k * 3 + 1] = y; S.pos[k * 3 + 2] = z; S.vel[k * 3] = vx; S.vel[k * 3 + 1] = vy; S.vel[k * 3 + 2] = vz; S.base[k * 3] = c.r; S.base[k * 3 + 1] = c.g; S.base[k * 3 + 2] = c.b; S.life[k] = life; S.max[k] = life; S.drag[k] = drag; S.grav[k] = grav; };
   const burst = (x: number, y: number, z: number, hearts: boolean) => {
@@ -144,6 +145,8 @@ export function Bursts({ at = [0, 40, -60] as [number, number, number], spread =
   useEffect(() => { const g = pts.current.geometry; g.setAttribute('position', new THREE.BufferAttribute(S.pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(S.col, 3).setUsage(THREE.DynamicDrawUsage)); }, [S]);
   useFrame(({ clock }, dt) => {
     if (!pts.current) return; dt = Math.min(dt, 0.05); const T = clock.elapsedTime, mode = BDFX.fw;
+    if (S.wasOn && mode <= 0) endSfx(500);   // the fireworks just stopped: whatever of their sound is still ringing fades out with the picture
+    S.wasOn = mode > 0;
     if (mode > 0 && T > S.tNext) { const n = mode >= 3 ? 3 + Math.floor(Math.random() * 3) : mode === 2 ? 1 : Math.random() < 0.4 ? 2 : 1; for (let i = 0; i < n; i++) {
       const hearts = mode === 2 || (mode >= 3 && Math.random() < 0.3);
       if (around) {   // a ring around the couple: mostly in front of the camera (always in view while it circles), some to the sides and behind

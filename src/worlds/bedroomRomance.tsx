@@ -23,7 +23,7 @@ const wallTex = (() => { let t: THREE.CanvasTexture | null = null; return () => 
   const heart = (cx: number, cy: number, s: number, a: number) => { x.fillStyle = `rgba(255,190,215,${a})`; x.beginPath(); x.moveTo(cx, cy + s * 0.9); x.bezierCurveTo(cx - s * 1.5, cy - s * 0.1, cx - s * 0.9, cy - s * 1.1, cx, cy - s * 0.4); x.bezierCurveTo(cx + s * 0.9, cy - s * 1.1, cx + s * 1.5, cy - s * 0.1, cx, cy + s * 0.9); x.fill(); };
   for (const [cx, cy] of [[0, 0], [128, 128], [256, 0], [0, 256], [256, 256]]) heart(cx, cy, 14, 0.2);
   for (const [cx, cy] of [[128, 0], [0, 128], [256, 128], [128, 256]]) heart(cx, cy, 7, 0.16);
-  t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; }; })();
+  t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; return t; }; })();
 const glowTex = (() => { const m: Record<string, THREE.CanvasTexture> = {}; return (c: string) => { if (m[c]) return m[c]; const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d')!, g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, c); g.addColorStop(0.35, c.replace(/[\d.]+\)$/, '.35)')); g.addColorStop(1, c.replace(/[\d.]+\)$/, '0)')); x.fillStyle = g; x.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return (m[c] = t); }; })();
 const heartTex = (() => { let t: THREE.CanvasTexture | null = null; return () => { if (t) return t; const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d')!, g = x.createRadialGradient(64, 64, 6, 64, 64, 64); g.addColorStop(0, 'rgba(255,200,225,.5)'); g.addColorStop(1, 'rgba(255,200,225,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); x.fillStyle = '#fff'; x.beginPath(); x.moveTo(64, 98); x.bezierCurveTo(14, 64, 24, 24, 50, 30); x.bezierCurveTo(58, 32, 62, 38, 64, 44); x.bezierCurveTo(66, 38, 70, 32, 78, 30); x.bezierCurveTo(104, 24, 114, 64, 64, 98); x.fill(); t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; }; })();
 
@@ -36,7 +36,7 @@ const HeartPillow = ({ p, r, s = 0.55, c }: { p: V3; r?: V3; s?: number; c: stri
 function Garland({ pts, size = 0.045, colors = ['#fff1c8', '#ffd9a0', '#ffe6f0'] }: { pts: V3[]; size?: number; colors?: string[] }) {
   const b = useRef<THREE.InstancedMesh>(null!), h = useRef<THREE.InstancedMesh>(null!), d = useMemo(() => new THREE.Object3D(), []), ph = useMemo(() => pts.map(() => Math.random() * 6.3), [pts]), tex = useMemo(() => glowTex('rgba(255,225,170,.9)'), []);
   useEffect(() => { const c = new THREE.Color(); pts.forEach((_, i) => { c.set(colors[i % colors.length]); b.current.setColorAt(i, c); h.current.setColorAt(i, c); }); [b, h].forEach(r => { if (r.current.instanceColor) r.current.instanceColor.needsUpdate = true; }); }, [pts, colors]);
-  useFrame(({ clock, camera }) => { const T = clock.elapsedTime; pts.forEach((p, i) => { const tw = 0.7 + 0.3 * Math.sin(T * 2.2 + ph[i] * 3); d.position.set(...p); d.quaternion.identity(); d.scale.setScalar(size * tw); d.updateMatrix(); b.current.setMatrixAt(i, d.matrix); d.quaternion.copy(camera.quaternion); d.scale.setScalar(size * 6 * tw); d.updateMatrix(); h.current.setMatrixAt(i, d.matrix); }); b.current.instanceMatrix.needsUpdate = true; h.current.instanceMatrix.needsUpdate = true; });
+  useFrame(({ clock, camera }) => { const T = clock.elapsedTime; pts.forEach((p, i) => { const tw = 0.82 + 0.18 * Math.sin(T * 1.3 + ph[i] * 3); d.position.set(...p); d.quaternion.identity(); d.scale.setScalar(size * tw); d.updateMatrix(); b.current.setMatrixAt(i, d.matrix); d.quaternion.copy(camera.quaternion); d.scale.setScalar(size * 6 * tw); d.updateMatrix(); h.current.setMatrixAt(i, d.matrix); }); b.current.instanceMatrix.needsUpdate = true; h.current.instanceMatrix.needsUpdate = true; });
   return (<>
     <instancedMesh ref={b} args={[undefined, undefined, pts.length]} frustumCulled={false}><sphereGeometry args={[1, 8, 6]} /><meshBasicMaterial toneMapped={false} /></instancedMesh>
     <instancedMesh ref={h} args={[undefined, undefined, pts.length]} frustumCulled={false}><planeGeometry args={[1, 1]} /><meshBasicMaterial map={tex} transparent depthWrite={false} blending={THREE.AdditiveBlending} opacity={0.8} toneMapped={false} /></instancedMesh>
@@ -45,7 +45,7 @@ function Garland({ pts, size = 0.045, colors = ['#fff1c8', '#ffd9a0', '#ffe6f0']
 /** pillar candles with a flickering flame + halo: [x, y, z, height] */
 function Candles({ spots }: { spots: [number, number, number, number][] }) {
   const fl = useRef<THREE.Mesh[]>([]), ha = useRef<THREE.Sprite[]>([]), tex = useMemo(() => glowTex('rgba(255,200,120,.95)'), []);
-  useFrame(({ clock }) => { const T = clock.elapsedTime; spots.forEach((_, i) => { const f = 0.85 + 0.15 * Math.sin(T * 11 + i * 3.1) + 0.07 * Math.sin(T * 23 + i); if (fl.current[i]) fl.current[i].scale.set(0.028 * f, 0.055 * f, 0.028 * f); if (ha.current[i]) ha.current[i].scale.setScalar(0.75 * (0.9 + 0.1 * f)); }); });
+  useFrame(({ clock }) => { const T = clock.elapsedTime; spots.forEach((_, i) => { const f = 0.94 + 0.05 * Math.sin(T * 3.1 + i * 3.1) + 0.025 * Math.sin(T * 5.3 + i); if (fl.current[i]) fl.current[i].scale.set(0.028 * f, 0.055 * f, 0.028 * f); if (ha.current[i]) ha.current[i].scale.setScalar(0.75 * (0.9 + 0.1 * f)); }); });
   return (<>{spots.map(([x, y, z, h], i) => <group key={i} position={[x, y, z]}>
     <mesh position={[0, h / 2, 0]} castShadow><cylinderGeometry args={[0.04, 0.045, h, 12]} /><meshStandardMaterial color="#fff3e0" emissive="#ffcf90" emissiveIntensity={0.35} roughness={0.5} /></mesh>
     <mesh ref={m => { if (m) fl.current[i] = m; }} position={[0, h + 0.05, 0]}><sphereGeometry args={[1, 8, 8]} /><meshBasicMaterial color="#ffd27a" toneMapped={false} /></mesh>
@@ -106,8 +106,8 @@ export function RomanticRoom() {
   return (<>
     {/* ---- walls: rose damask above, blush panelling below, gold mouldings ---- */}
     <Bx p={[0, 2, -3.07]} s={[9, 4, 0.1]} c="#5a1a3e" /><Bx p={[-4.52, 2, 0]} s={[0.1, 4, 6.2]} c="#5a1a3e" />
-    <mesh position={[0, 2.55, -3.0]}><planeGeometry args={[9, 2.9]} /><meshStandardMaterial map={wall} roughness={0.85} /></mesh>
-    <mesh position={[-4.47, 2.55, 0]} rotation={[0, Math.PI / 2, 0]}><planeGeometry args={[6.2, 2.9]} /><meshStandardMaterial map={wallL} roughness={0.85} /></mesh>
+    <mesh position={[0, 2.55, -2.99]}><planeGeometry args={[9, 2.9]} /><meshStandardMaterial map={wall} roughness={0.85} /></mesh>
+    <mesh position={[-4.455, 2.55, 0]} rotation={[0, Math.PI / 2, 0]}><planeGeometry args={[6.2, 2.9]} /><meshStandardMaterial map={wallL} roughness={0.85} /></mesh>
     <Bx p={[0, 0.55, -2.97]} s={[9, 1.1, 0.06]} c={BLUSH} /><Bx p={[-4.44, 0.55, 0]} s={[0.06, 1.1, 6.2]} c={BLUSH} />
     {[-3.9, -2.6, -1.3, 0, 1.3, 2.6, 3.9].map(x => <Bx key={x} p={[x, 0.55, -2.935]} s={[1.0, 0.74, 0.02]} c="#fff4f7" />)}
     {[-2.3, -0.8, 0.7, 2.2].map(z => <Bx key={z} p={[-4.41, 0.55, z]} s={[0.02, 0.74, 1.0]} c="#fff4f7" />)}

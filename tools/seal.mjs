@@ -8,7 +8,7 @@ if (!pass || pass.length < 12) { console.error('Give a secret key of at least 12
 const key = pbkdf2Sync(pass, 'our-world-vault-v1', 200000, 32, 'sha256');
 mkdirSync('public/vault', { recursive: true });
 const AUDIO = ['aac', 'm4a', 'mp3'];
-const jobs = [['letter', ['txt']], ['pdf', ['pdf'], 'teach'], ['let', AUDIO, 'let'], ...Array.from({ length: 15 }, (_, i) => [`vn${i + 1}`, AUDIO])];
+const jobs = [['letter', ['txt']], ['pdf', ['pdf'], 'to-my-princess'], ['letter-voice', AUDIO], ...Array.from({ length: 15 }, (_, i) => [`vn${i + 1}`, AUDIO])];
 let n = 0;
 for (const [name, exts, file] of jobs) {
   const src = file || (name === 'letter' ? 'letter' : name);

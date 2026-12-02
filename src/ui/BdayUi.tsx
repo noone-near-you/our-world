@@ -4,8 +4,9 @@ import { BD } from '../worlds/anchors';
 import { HEADING, LETTER, LETTER_PDF, LETTER_VOICE } from '../story/letter';
 import { vaultLetter, vaultFile, type VaultFile } from '../vault';
 import { letterUrl, closeLetter, letterNext, letterDownloaded, toggleLetterVoice, openReason, closeChit, getVoice, toggleVoice, seekVoice, stopVoice, playMagic, bdayJump, bdaySkip } from '../story/bday';
-import { useRadio, radioTrack, radioNext, radioToggle, TRAVEL_SCENES } from '../audio/carRadio';
-import { radioOff } from '../story/bday';
+import { useRadio, radioTrack, radioNext, radioToggle, radioAvailable, TRAVEL_SCENES } from '../audio/carRadio';
+import { radioOff, swapVehicle, SWAP_SCENES, honk } from '../story/bday';
+import { subscribeVctl, getHeadOn, toggleHead } from '../worlds/bdayJourney';
 import { MAGIC, SKY_PRESETS, KS_PRESETS, subscribeSky, getSkyMode, subscribeKSky, getKSkyMode } from '../worlds/bdayFx';
 
 /* ================= birthday journey: counter, tappable reason items, the reason chit, the voice-note player ================= */
@@ -128,11 +129,33 @@ function WorldIcons() {
     <button key={i} type="button" title={`${name} · ${per[i]}/10`} aria-label={`${name}, ${per[i]} of 10 reasons`} disabled={locked && i !== cur} aria-current={i === cur ? 'true' : undefined}
       className={`bw${i === cur ? ' cur' : ''}${per[i] >= 10 ? ' done' : per[i] > 0 ? ' part' : ''}`} onClick={() => bdayJump(i)}>{e}</button>)}</div>);
 }
-/** top-left: leave the road / palace story and go straight to the reason worlds_ */
+/** top-left: leave the road / palace story and go straight to the reason worlds */
 function SkipBtn() {
   const bd = useGame(g => g.bd);
-  if (!['house', 'drive', 'loop', 'meadow', 'hall'].includes(bd)) return null;
-  return <button type="button" className="bd-skip" onClick={bdaySkip} aria-label="Skip to the reasons">Skip ⏭</button>;
+  if (!['house', 'drive', 'loop', 'lavender', 'cliff', 'village', 'wisteria', 'meadow', 'hall'].includes(bd)) return null;
+  const trip = ['house', 'drive', 'loop', 'lavender', 'cliff', 'village', 'wisteria'].includes(bd);
+  return <button type="button" className="bd-skip" onClick={bdaySkip} aria-label={trip ? 'Skip the journey and go to the palace' : 'Skip to the reasons'}>Skip ⏭</button>;
+}
+/** top-right (just under the music button): swap the car for the bike — and back again — right where they are, in the middle of the journey */
+function VehicleBtn() {
+  const bd = useGame(g => g.bd), bike = useGame(g => g.bdBike), busy = useGame(g => g.fade);
+  if (!SWAP_SCENES.includes(bd) || busy > 0.5) return null;
+  return <button type="button" className="bd-veh" onClick={swapVehicle} aria-label={bike ? 'Switch to the car' : 'Switch to the bike'} title={bike ? 'Back to the car' : 'Ride the bike instead'}>
+    <span className="ic">{bike ? '🚗' : '🏍️'}</span></button>;
+}
+
+/* ---- the two round buttons on the left while they drive / ride: HEADLIGHT (on / off) and HORN. Different look for the car and for the bike. ---- */
+const CarLampIcon = () => (<svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 8c0-1.7 1.3-3 3-3h4c4 0 6 4 6 9s-2 9-6 9H7c-1.7 0-3-1.3-3-3z" fill="currentColor" fillOpacity=".18" /><path d="M21 8.5h4M21 14h5M21 19.5h4" /><path d="M8 10v8" /></svg>);
+const CarHornIcon = () => (<svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 11.5h4.5L16 6v16l-7.5-5.5H4z" fill="currentColor" fillOpacity=".18" /><path d="M19.5 10.5c1.6 1.8 1.6 5.2 0 7M22.5 8c2.8 3.2 2.8 9.8 0 13" /></svg>);
+const BikeLampIcon = () => (<svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="14" cy="17" r="5.2" fill="currentColor" fillOpacity=".2" /><path d="M14 4.5v3.4M5.6 8l2.4 2.4M22.4 8l-2.4 2.4M3 15.5h3M22 15.5h3" /><path d="M11.6 17.2a2.6 2.6 0 0 1 2.6-2.4" /></svg>);
+const BikeHornIcon = () => (<svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 20c0-6 3.5-11 9-11s9 5 9 11z" fill="currentColor" fillOpacity=".18" /><path d="M3.5 20h21M11 24h6" /><path d="M14 9V5.5M9.5 10.5 8 8.5M18.5 10.5 20 8.5" /></svg>);
+function DriveRail() {
+  const bd = useGame(g => g.bd), bike = useGame(g => g.bdBike), fade = useGame(g => g.fade), head = useSyncExternalStore(subscribeVctl, getHeadOn);
+  if (!SWAP_SCENES.includes(bd) || fade > 0.5) return null;
+  return (<div className={`drive-rail ${bike ? 'bike' : 'car'}`} role="group" aria-label={bike ? 'Bike controls' : 'Car controls'}>
+    <button type="button" className={head ? 'on' : ''} aria-pressed={head} aria-label={head ? (bike ? 'Turn the headlight off' : 'Turn the headlights off') : (bike ? 'Turn the headlight on' : 'Turn the headlights on')} title={bike ? 'Headlight' : 'Headlights'} onClick={toggleHead}>{bike ? <BikeLampIcon /> : <CarLampIcon />}</button>
+    <button type="button" className="horn" aria-label={bike ? 'Bike horn' : 'Car horn'} title={bike ? 'Horn (peep!)' : 'Horn (beep beep!)'} onClick={honk}>{bike ? <BikeHornIcon /> : <CarHornIcon />}</button>
+  </div>);
 }
 /** the car radio (like in a GTA car): a "Now playing" card at every new song, and small prev / pause / next / off buttons while they travel */
 function CarRadio() {
@@ -140,8 +163,9 @@ function CarRadio() {
   useEffect(() => { if (!r.toast) return; setShow(true); const t = window.setTimeout(() => setShow(false), 5600); return () => clearTimeout(t); }, [r.toast]);
   if (!r.on || !TRAVEL_SCENES.includes(bd)) return null;
   const t = radioTrack(r.idx);
+  if (!radioAvailable()) return (<div className="car-radio" role="group" aria-label="Car radio"><span style={{ fontSize: 12, padding: '0 8px' }}>♪ No songs available</span><button type="button" aria-label="Radio off" className="off" onClick={radioOff}>✕</button></div>);
   return (<>
-    {/* {show && t && <div className="car-toast" key={r.toast} aria-live="polite"><span className={`eq${r.playing ? ' on' : ''}`}><i /><i /><i /><i /></span><div><small>♪ Now playing</small><b>{t.name}</b>{t.artist ? <em>{t.artist}</em> : null}</div></div>} */}
+    {show && t && <div className="car-toast" key={r.toast} aria-live="polite"><span className={`eq${r.playing ? ' on' : ''}`}><i /><i /><i /><i /></span><div><small>♪ Now playing</small><b>{t.name}</b>{t.artist ? <em>{t.artist}</em> : null}</div></div>}
     <div className="car-radio" role="group" aria-label="Car radio">
       <span className={`eq${r.playing ? ' on' : ''}`}><i /><i /><i /><i /></span>
       <button type="button" aria-label="Previous song" onClick={() => radioNext(-1)}>⏮</button>
@@ -222,11 +246,11 @@ export function LetterUi() {
 export function BdayUi() {
   const show = useGame(g => g.bdShow), count = useGame(g => g.bdCount), sub = useGame(g => g.bdSub), world = useGame(g => g.world);
   const bd = useGame(g => g.bd), voice = useGame(g => g.bdVoice);
-  useEffect(() => { document.body.classList.toggle('bday', world === 'bday'); document.body.classList.toggle('bday-r', world === 'bday' && /^r\d+$/.test(bd)); document.body.classList.toggle('bd-voice', !!voice); return () => { document.body.classList.remove('bday', 'bday-r', 'bd-voice'); }; }, [world, bd, voice]);
+  useEffect(() => { document.body.classList.toggle('bday', world === 'bday'); document.body.classList.toggle('bday-r', world === 'bday' && /^r\d+$/.test(bd)); document.body.classList.toggle('bday-r10', world === 'bday' && bd === 'r10'); document.body.classList.toggle('bd-voice', !!voice); return () => { document.body.classList.remove('bday', 'bday-r', 'bday-r10', 'bd-voice'); }; }, [world, bd, voice]);
   if (world !== 'bday') return null;
   return (<>
     {show && <div className="bd-counter" aria-label={`${count} of 100 reasons opened`}><span className="hrt">♥</span><b>{count}</b><i>/ 100</i><em style={{ width: `${count}%` }} /></div>}
     {sub && <div className="bd-sub" key={sub}><p>{sub}</p></div>}
-    <SkipBtn /><CarRadio /><Items /><Magic /><WorldIcons /><Chit /><Player />
+    <SkipBtn /><VehicleBtn /><DriveRail /><CarRadio /><Items /><Magic /><WorldIcons /><Chit /><Player />
   </>);
 }

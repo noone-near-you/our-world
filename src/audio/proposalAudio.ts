@@ -1,7 +1,8 @@
 import { get } from '../state/store';
-import { getAudioCtx } from './audio';
+import { getAudioCtx, sfxOut } from './audio';
+import { mediaUrl } from './media';
 import { setRainSound } from './ambient';
-import { fireworkBuzz, stopBuzz } from './haptics';
+import { stopBuzz } from './haptics';
 
 /* ================= SECRET PROPOSAL WORLD: audio =================
  * Everything is synthesized (no files): a slow romantic piano + strings loop, a soft crowd murmur, cheers/claps and firework booms. */
@@ -110,7 +111,7 @@ export function stopCrowd() {
 /** a big happy cheer: a swell of voices plus a patter of claps */
 export function crowdCheer() {
   if (!get().soundOn) return;
-  const c = getAudioCtx(), t = c.currentTime, out = c.destination;
+  const c = getAudioCtx(), t = c.currentTime, out = sfxOut();
   nburst(c, out, t, 2.6, 0.2, 900, 'bandpass', 0.6, 0.25); nburst(c, out, t, 2.2, 0.12, 1700, 'bandpass', 0.8, 0.3);
   for (let i = 0; i < 70; i++) nburst(c, out, t + 0.1 + Math.random() * 3.2, 0.05, 0.09, 1800 + Math.random() * 2500, 'bandpass', 0.7);
 }
@@ -118,46 +119,45 @@ export function crowdCheer() {
 export function crowdAww() {
   if (!get().soundOn) return;
   const c = getAudioCtx(), t = c.currentTime;
-  nburst(c, c.destination, t, 1.8, 0.1, 700, 'bandpass', 0.9, 0.35);
-  nburst(c, c.destination, t, 1.4, 0.05, 1500, 'bandpass', 1, 0.3);
+  nburst(c, sfxOut(), t, 1.8, 0.1, 700, 'bandpass', 0.9, 0.35);
+  nburst(c, sfxOut(), t, 1.4, 0.05, 1500, 'bandpass', 1, 0.3);
 }
 /** a firework: low thump + crackle (delayed a little, like sound travelling) */
-/* ================= SOUND SLOT: fireworks (birthday ceremony celebration + the last sakura scene) =================
- * Put your own firework sound effect in  public/sfx/  and name it  firework.mp3  (or change FIREWORK_FILE).
- * Best length: 2–4 seconds — ONE burst (launch whoosh → boom → crackle). It plays for every firework that goes off, overlapping, so keep it a single shell.
- * Volume: FIREWORK_VOLUME below (0..1). At most one new copy starts every FIREWORK_GAP seconds, so a big finale never turns into noise.
- * If the file is missing, the built-in synthesized firework is used instead. */
-export const FIREWORK_FILE = 'firework.mp3';
-export const FIREWORK_VOLUME = 0.55;   // 0..1
-const FIREWORK_GAP = 0.3;               // seconds
-/** true while the ceremony celebration is running (set by story/bday.ts); the last sakura scene is detected by itself */
+/* ================= SOUND SLOT: fireworks =================
+ * Put your own firework sound effect in  public/sfx/  (or the media repo's sfx/ folder) and name it  fireworks.mp3  (firework.mp3 also works).
+ * Without the file the fireworks are silent.
+ * Best length: 2–3 seconds — ONE burst (launch whoosh → boom → crackle). It plays for every firework that goes off, everywhere (ceremony, sakura, palace, proposal).
+ * Volume: FIREWORK_VOLUME (0..1).
+ * Timing: a firework's sound never outlives its picture — each copy is cut after FIREWORK_MAX_SECONDS (a burst's sparks live ~3 s), at most one new copy
+ * starts every FIREWORK_GAP seconds, and the moment the fireworks stop (scene ends, skip, celebration over) everything still ringing fades out. */
+export const FIREWORK_FILES = ['fireworks.mp3', 'firework.mp3'];   // the first one that exists is used (public/sfx/ or the media repo's sfx/ folder)
+export const FIREWORK_VOLUME = 0.55;       // 0..1
+export const FIREWORK_MAX_SECONDS = 3;     // a copy of the clip is faded out and cut after this long
+const FIREWORK_GAP = 0.3;                  // seconds
+/** true while the ceremony celebration is running (set by story/bday.ts) */
 export const FW = { celebrate: false };
-let fwBuf: AudioBuffer | null | undefined, fwLast = 0;   // undefined = not tried yet · null = file missing
-function loadFirework() {
-  if (fwBuf !== undefined) return; fwBuf = null;
+let fwBuf: AudioBuffer | null | undefined, fwLast = 0, fwLive: { stop: () => void }[] = [];   // undefined = not tried yet · null = file missing
+function fwLoad(i: number, c: AudioContext) {
+  if (i >= FIREWORK_FILES.length) { fwBuf = null; return; }
+  const u = mediaUrl(`/sfx/${FIREWORK_FILES[i]}`);
+  fetch(u).then(r => (r.ok ? r.arrayBuffer() : Promise.reject())).then(b => c.decodeAudioData(b)).then(b => { fwBuf = b; }).catch(() => fwLoad(i + 1, c));
+}
+function loadFirework() { if (fwBuf !== undefined) return; fwBuf = null; try { fwLoad(0, getAudioCtx()); } catch { /* */ } }
+export function warmFirework() { loadFirework(); }
+/** one firework burst (your clip): every call plays one copy, cut after FIREWORK_MAX_SECONDS; no sound at all if the file is missing */
+export function fireworkSfx(delay = 0.2, vol = 1) {
   try {
-    const c = getAudioCtx();
-    fetch(`/sfx/${FIREWORK_FILE}`).then(r => (r.ok ? r.arrayBuffer() : Promise.reject())).then(b => c.decodeAudioData(b)).then(b => { fwBuf = b; }).catch(() => { fwBuf = null; });
+    loadFirework(); if (!fwBuf) return; const c = getAudioCtx(), now = c.currentTime;
+    if (now - fwLast < FIREWORK_GAP) return; fwLast = now;
+    const src = c.createBufferSource(), g = c.createGain(), t = now + Math.max(0, delay), end = t + Math.min(FIREWORK_MAX_SECONDS, fwBuf.duration);
+    src.buffer = fwBuf; g.gain.setValueAtTime(FIREWORK_VOLUME * vol, t); g.gain.setValueAtTime(FIREWORK_VOLUME * vol, end - 0.5); g.gain.linearRampToValueAtTime(0.0001, end);
+    src.connect(g).connect(sfxOut()); src.start(t); src.stop(end + 0.05);
+    const h = { stop: () => { try { g.gain.cancelScheduledValues(c.currentTime); g.gain.setValueAtTime(g.gain.value, c.currentTime); g.gain.linearRampToValueAtTime(0.0001, c.currentTime + 0.4); src.stop(c.currentTime + 0.45); } catch { /* */ } } };
+    fwLive.push(h); src.onended = () => { fwLive = fwLive.filter(x => x !== h); };
   } catch { /* */ }
 }
-export function warmFirework() { loadFirework(); }
-function ownFirework(delay: number, vol: number): boolean {
-  if (!(FW.celebrate || get().bd === 'sakura')) return false;
-  loadFirework(); if (!fwBuf) return false;
-  const c = getAudioCtx(), t = c.currentTime + delay; if (t - fwLast < FIREWORK_GAP) return true; fwLast = t;
-  const s = c.createBufferSource(), g = c.createGain(); s.buffer = fwBuf; g.gain.value = FIREWORK_VOLUME * Math.min(1, vol); s.playbackRate.value = 0.94 + Math.random() * 0.12;
-  s.connect(g).connect(c.destination); s.start(t); return true;
-}
-export function fireworkSfx(delay = 0.2, vol = 1) {
-  fireworkBuzz(delay, vol);   // the phone shakes with every burst (haptics.ts)
-  if (!get().soundOn) return;
-  if (ownFirework(delay, vol)) return;   // your own public/sfx/firework.mp3
-  const c = getAudioCtx(), t = c.currentTime + delay, out = c.destination;
-  const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.45);
-  g.gain.setValueAtTime(0.5 * vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6); o.connect(g).connect(out); o.start(t); o.stop(t + 0.65);
-  nburst(c, out, t, 0.35, 0.28 * vol, 260, 'lowpass', 0.5);
-  for (let i = 0; i < 16; i++) nburst(c, out, t + 0.12 + Math.random() * 0.9, 0.04, 0.07 * vol, 3500 + Math.random() * 3000, 'highpass', 0.6);
-}
+/** the fireworks are over: whatever is still ringing fades out */
+export function stopFireworkSfx() { const l = fwLive; fwLive = []; l.forEach(h => h.stop()); }
 
 /* ---------- wish fountain: music-box lullaby + water, plus a sound layer for each wish ---------- */
 const FBPM = 72, FBEAT = 60 / FBPM;
@@ -272,4 +272,4 @@ export function stopFountainAudio() {
   if (m) { try { m.gain.setValueAtTime(m.gain.value, c.currentTime); m.gain.linearRampToValueAtTime(0.0001, c.currentTime + 1.6); } catch { /* */ } setTimeout(() => { try { m.disconnect(); } catch { /* */ } }, 2200); }
 }
 export function endProposalAudio() {
-  stopBuzz(); /* no vibration left running when the party / world ends */ stopProposalMusic(); stopCrowd(); stopFountainAudio(); }
+  stopBuzz(); /* no vibration left running when the party / world ends */ stopFireworkSfx(); stopProposalMusic(); stopCrowd(); stopFountainAudio(); }

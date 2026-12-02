@@ -6,6 +6,8 @@ import { rnd, pickOf, radialTex, stoneTex, woodTex } from './hpUtil';
 import { Grounds } from './Hogwarts';
 import { Rain, BirdFlock, Rise, SkyLanterns, Leapers, Snowman, PartyFall, SkyLive, SkySun, SkyClouds, SKYS, KS, SkyStars, SkyExtras, KingdomClouds, FloatingCandles, SpellCast, JellyBloom, Snowflakes, FallingStars, HeavenlyLight, FairyMagic, FireflyHearts, RIDE } from './bdayFx';
 import { SeaMagic, ForestScenery } from './bdayScenic';
+import { KingdomLand } from './bdayKingdom';
+import { SakuraGrove } from './bdayGrove';
 import { PI, cl, sst, mix, ramp, SkyDome, StarDome, PetalFall, Sparkles, Butterflies3D, Bursts, Cloud, FireText } from './bdayKit';
 
 /* ================= the ten "reason worlds" (10 reasons each) + the sakura finale =================
@@ -381,18 +383,12 @@ export function GlowForest() {
 
 /* ---------- 10 · cloud kingdom with floating islands, a rainbow and kites ---------- */
 export function CloudKingdom() {
-  const isl = useRef<THREE.Group[]>([]), kite = useRef<THREE.Group>(null!);
-  const I = useMemo(() => Array.from({ length: 9 }, (_, i) => ({ x: rnd(-60, 60), y: rnd(-6, 26), z: rnd(-120, -24), s: rnd(1.5, 4), ph: i })), []);
-  useFrame(({ clock }) => { const T = clock.elapsedTime; isl.current.forEach((g, i) => { if (g) g.position.y = I[i].y + Math.sin(T * 0.35 + I[i].ph) * 1.1; }); if (kite.current) { kite.current.visible = BD.v[0]; kite.current.position.copy(BD.t[0]); kite.current.rotation.z = Math.sin(T * 1.4) * 0.25; } });
+  const kite = useRef<THREE.Group>(null!);
+  useFrame(({ clock }) => { const T = clock.elapsedTime; if (kite.current) { kite.current.visible = BD.v[0]; kite.current.position.copy(BD.t[0]); kite.current.rotation.z = Math.sin(T * 1.4) * 0.25; } });
   return (<>
     <SkyLive src={KS} /><SkySun src={KS} /><SkyStars /><SkyStars k="nebula" n={1400} size={1.6} /><SkyExtras />
-    <mesh rotation={[-PI / 2, 0, 0]} position={[0, 0, -4]}><circleGeometry args={[9, 40]} /><meshStandardMaterial color="#7ad060" roughness={1} /></mesh>
-    <mesh position={[0, -3, -4]}><coneGeometry args={[9, 10, 12]} /><meshStandardMaterial color="#8a6a58" flatShading roughness={1} /></mesh>
-    {[-1, 1].map(s => <mesh key={s} position={[s * 4.6, 2.4, -6]}><cylinderGeometry args={[0.16, 0.16, 4.8, 8]} /><meshStandardMaterial color="#fffaf0" /></mesh>)}
-    <mesh position={[0, 4.9, -6]}><coneGeometry args={[6, 1.8, 10]} /><meshStandardMaterial color="#ffc8d8" flatShading /></mesh>
+    <KingdomLand />
     <RainbowArc base={0.28} z={-140} r={70} y={4} />
-    {I.map((it, i) => <group key={i} ref={g => { if (g) isl.current[i] = g; }} position={[it.x, it.y, it.z]} scale={it.s}><mesh position={[0, 0, 0]}><cylinderGeometry args={[2.4, 2.0, 0.5, 10]} /><meshStandardMaterial color="#7ad060" roughness={1} /></mesh><mesh position={[0, -1.4, 0]}><coneGeometry args={[2.0, 3, 10]} /><meshStandardMaterial color="#8a6a58" flatShading /></mesh>
-      {i % 3 === 0 && <mesh position={[0, 1.3, 0]}><coneGeometry args={[0.5, 1.6, 6]} /><meshStandardMaterial color="#ffd27a" flatShading emissive="#8a5a10" emissiveIntensity={0.3} /></mesh>}{i % 3 === 1 && <mesh position={[0, 0.9, 0]}><sphereGeometry args={[0.7, 8, 6]} /><meshStandardMaterial color="#ff9fc8" flatShading /></mesh>}</group>)}
     <KingdomClouds />
     <group ref={kite} visible={false}><mesh rotation={[0, 0, PI / 4]}><planeGeometry args={[0.7, 0.7]} /><meshBasicMaterial color="#ff5a8a" side={THREE.DoubleSide} /></mesh>{[1, 2, 3].map(k => <mesh key={k} position={[0.1 * (k % 2 ? 1 : -1), -0.55 - k * 0.22, 0]} scale={[0.12, 0.08, 0.02]}><boxGeometry args={[1, 1, 1]} /><meshBasicMaterial color={['#ffe23f', '#5ec8ff', '#ffffff'][k - 1]} /></mesh>)}{glowSpot([0, 0, 0], 2.4, 'rgba(255,210,230,.6)')}</group>
     <Sparkles n={140} center={[0, 8, -20]} box={[70, 24, 60]} size={0.55} color="#fff4d0" rise={0.12} />
@@ -520,7 +516,6 @@ function PetalCarpet() {
 export function SakuraFinale() {
   const T = useMemo(() => sakuraTex(), []), an = useRef<THREE.Group[]>([]), ag = useRef<THREE.Group>(null!), g1 = useRef<THREE.MeshStandardMaterial>(null!), g2 = useRef<THREE.MeshStandardMaterial>(null!);
   const c0 = useMemo(() => [new THREE.Color('#ffc8dc'), new THREE.Color('#5a3a78')], []), c1 = useMemo(() => [new THREE.Color('#ffe4ee'), new THREE.Color('#9a78aa')], []);
-  const bg = useMemo(() => Array.from({ length: 22 }, () => ({ x: rnd(-60, 60), z: rnd(-110, -22) })), []);
   useFrame(({ clock }) => {
     const t = clock.elapsedTime, n = BDFX.night, a = BDFX.angels;
     if (g1.current) g1.current.color.copy(c0[0]).lerp(c0[1], n); if (g2.current) g2.current.color.copy(c1[0]).lerp(c1[1], n);
@@ -536,7 +531,7 @@ export function SakuraFinale() {
     <Falling tex={T.petal} n={380} w={0.24} h={0.24} speed={[0.45, 1.0]} tumble={2.4} />
     <Falling tex={T.leaf} n={120} w={0.17} h={0.34} speed={[0.8, 1.5]} tumble={2.0} />
     <Falling tex={T.flower} n={90} w={0.3} h={0.3} speed={[0.5, 0.95]} tumble={0.9} flat />
-    {bg.map((q, i) => <group key={i} position={[q.x, 0, q.z]}><mesh position={[0, 2, 0]}><cylinderGeometry args={[0.3, 0.5, 4, 6]} /><meshStandardMaterial color="#6a4a44" /></mesh><mesh position={[0, 5, 0]} scale={[1.5, 1, 1.5]}><icosahedronGeometry args={[3, 0]} /><meshStandardMaterial color="#ffb3d1" flatShading emissive="#ff8ab8" emissiveIntensity={0.15} /></mesh></group>)}
+    <SakuraGrove />
     <group ref={ag} visible={false}>{Array.from({ length: 10 }, (_, i) => <Angel key={i} g={o => { if (o) an.current[i] = o; }} flap={1.1} />)}</group>
     <Sparkles n={110} center={[0, 6, -3]} box={[44, 16, 44]} size={0.55} color="#ffd0e8" rise={0.1} />
     <Bursts at={[0, 0, -3]} around={[34, 64]} hy={[16, 46]} scale={1.2} />

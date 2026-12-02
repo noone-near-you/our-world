@@ -14,7 +14,7 @@ function canvasTex(w: number, h: number, draw: (x: CanvasRenderingContext2D) => 
 const glow = (p: [number, number, number], s: number, c: string, o = 1) => <mesh position={p}><planeGeometry args={[s, s]} /><meshBasicMaterial map={radialTex(c)} transparent opacity={o} depthWrite={false} blending={ADD} fog={false} /></mesh>;
 
 /** static glowing points (lamps, bulbs, glowing buds) */
-function Glints({ pts, size, color, tex = 'rgba(255,255,255,1)', pulse = 0 }: { pts: THREE.Vector3[]; size: number; color: string; tex?: string; pulse?: number }) {
+export function Glints({ pts, size, color, tex = 'rgba(255,255,255,1)', pulse = 0 }: { pts: THREE.Vector3[]; size: number; color: string; tex?: string; pulse?: number }) {
   const geo = useMemo(() => { const a = new Float32Array(pts.length * 3); pts.forEach((p, i) => { a[i * 3] = p.x; a[i * 3 + 1] = p.y; a[i * 3 + 2] = p.z; }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); return g; }, [pts]);
   const m = useRef<THREE.PointsMaterial>(null!);
   useFrame(({ clock }) => { if (pulse && m.current) m.current.size = size * (1 + pulse * Math.sin(clock.elapsedTime * 1.7)); });
@@ -47,7 +47,7 @@ function leafTuft() {
   });
 }
 /** a field of drifting particles that stays around `follow` (petals, golden dust) */
-function Drift({ n, follow, box, color, size, fall, sway = 1, op = 1, tex = 'rgba(255,255,255,1)' }: { n: number; follow: THREE.Vector3; box: [number, number, number]; color: string; size: number; fall: number; sway?: number; op?: number; tex?: string }) {
+export function Drift({ n, follow, box, color, size, fall, sway = 1, op = 1, tex = 'rgba(255,255,255,1)' }: { n: number; follow: THREE.Vector3; box: [number, number, number]; color: string; size: number; fall: number; sway?: number; op?: number; tex?: string }) {
   const ref = useRef<THREE.Points>(null!);
   const S = useMemo(() => ({ pos: new Float32Array(n * 3), q: Array.from({ length: n }, () => ({ x: Math.random() * box[0], y: Math.random(), z: Math.random() * box[2], a: rnd(0, 6.3), v: rnd(0.6, 1.4) })) }), [n, box]);
   useFrame(({ clock }) => {

@@ -963,7 +963,7 @@ function Scene({ ctl }: { ctl: Ctl }) {
     <hemisphereLight ref={hemi} args={[cfg.hemi[0], cfg.hemi[1], 1]} />
     {/* PERF: in the secret worlds (magic school, wish fountain, proposal) these four lights are at intensity 0, but they still cost a
         6-face cube shadow pass + a 1024 shadow pass every frame and slow every material's shader. They are switched off there (looks identical). */}
-    <pointLight ref={lamp} visible={lit} position={[-2.2, 2.6, -1.8]} intensity={cfg.lamp} distance={9} color="#ffbf70" castShadow={lit} shadow-mapSize={[512, 512]} />
+    <pointLight ref={lamp} visible={lit} position={[-2.2, 2.6, -1.8]} intensity={cfg.lamp} distance={9} color="#ffbf70" castShadow={lit} shadow-mapSize={[512, 512]} shadow-bias={-0.0015} shadow-normalBias={0.04} />
     <directionalLight ref={sun} visible={lit} position={[4, 5, -1]} intensity={cfg.sun[1]} color={cfg.sun[0]} castShadow={lit} shadow-mapSize={[1024, 1024]} shadow-camera-left={-6} shadow-camera-right={6} shadow-camera-top={6} shadow-camera-bottom={-6} />
     <pointLight ref={tbl} visible={lit} position={[1.3, 1.05, -2.15]} intensity={0} distance={8} color="#ffbf70" />
     <directionalLight ref={moon} visible={lit} position={[3.2, 3.2, -1.5]} intensity={0} color="#8fa8ff" />

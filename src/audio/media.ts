@@ -14,8 +14,20 @@
  *   ambient/<world>/ambient.mp3
  */
 
-/** Leave empty '' for local public/ files. Paste your CDN root when ready. */
-export const MEDIA_BASE = 'https://cdn.jsdelivr.net/gh/noone-near-you/anniv-media@master';
+/** Leave empty '' for local public/ files. Paste your CDN root when ready.
+ *  CLOUDFLARE PAGES (recommended, see MEDIA_CLOUDFLARE.md):  'https://anniv-media.pages.dev'  (your project name) */
+export const MEDIA_BASE = 'https://game-media.pages.dev';
+
+/** SECOND HOST (safety net). jsDelivr refuses ("403 Forbidden") to serve a GitHub repo whose TOTAL size is over 50 MB (and any single file over 20 MB) — even when every file is small.
+ *  If a file fails to load from MEDIA_BASE (403 / 404 / network), the game automatically retries the same path on this host.
+ *  Easiest free option: turn on GitHub Pages for the media repo (repo → Settings → Pages → Deploy from a branch → master / root) → https://noone-near-you.github.io/anniv-media
+ *  (Pages has no 50 MB limit.) Set '' to switch the fallback off. */
+export const MEDIA_FALLBACK_BASE = '';
+/** the same file on the fallback host (null: not a MEDIA_BASE url, or no fallback set — so it can never loop) */
+export function mediaFallbackUrl(url: string): string | null {
+  const a = MEDIA_BASE.replace(/\/$/, ''), b = MEDIA_FALLBACK_BASE.replace(/\/$/, '');
+  return a && b && url.startsWith(a) ? b + url.slice(a.length) : null;
+}
 
 /** Resolve a path like "/music/bedroom/Adore You.mp3" to full URL. */
 export function mediaUrl(path: string): string {

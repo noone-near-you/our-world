@@ -1,6 +1,6 @@
 import { get, set } from '../state/store';
 import { getAudioCtx, unlockAudio } from './audio';
-import { mediaUrl } from './media';
+import { mediaUrl, mediaFallbackUrl } from './media';
 
 /**
  * Soft ambient per world — ONLY your files:
@@ -49,7 +49,7 @@ const ambientPath = (world: string) => mediaUrl(`/ambient/${world}/ambient.mp3`)
 function fetchBlob(path: string) {
   if (blobUrls.has(path) || blobPending.has(path)) return;
   blobPending.add(path);
-  fetch(path, { mode: 'cors' }).then(r => (r.ok ? r.blob() : Promise.reject())).then(b => { blobUrls.set(path, URL.createObjectURL(b)); }).catch(() => { /* fall back to streaming the URL */ }).finally(() => blobPending.delete(path));
+  fetch(path, { mode: 'cors' }).then(r => (r.ok ? r.blob() : Promise.reject())).catch(() => { const alt = mediaFallbackUrl(path); return alt ? fetch(alt, { mode: 'cors' }).then(r => (r.ok ? r.blob() : Promise.reject())) : Promise.reject(); }).then(b => { blobUrls.set(path, URL.createObjectURL(b)); }).catch(() => { /* fall back to streaming the URL */ }).finally(() => blobPending.delete(path));
 }
 
 /** Warm one world's ambient (and beach wave sfx). */
@@ -74,10 +74,7 @@ export function preloadAmbient(world: string) {
 
 /** Preload every world's ambient: the bedroom FIRST (it is the one needed right after "Tap to begin"), the others once it has arrived. */
 export function preloadAllAmbients() {
-  const bed = ambientPath('bedroom');
-  preloadAmbient('bedroom');
-  const rest = () => AMBIENT_WORLDS.filter(w => w !== 'bedroom').forEach(preloadAmbient);
-  const t0 = Date.now(), iv = window.setInterval(() => { if (blobUrls.has(bed) || Date.now() - t0 > 4000) { clearInterval(iv); rest(); } }, 150);
+  AMBIENT_WORLDS.filter(w => w !== 'bedroom' && w !== 'bday').forEach(preloadAmbient);
 }
 
 function targetVol() {
@@ -283,6 +280,7 @@ export function setRainSound(on: boolean) {
 }
 
 export function setAmbientWorld(world: string) {
+  if (world === 'bedroom' || world === 'bday') { wantedWorld = ''; stopFile(); stopWater(); return; }   // the old bedroom ambient is removed: the birthday has only its themes
   wantedWorld = world;
   // always warm cache (even before sound is on) so first play is instant on CDN
   preloadAmbient(world);
@@ -293,10 +291,11 @@ export function setAmbientWorld(world: string) {
   else stopWater();
 }
 
-export function setMusicPlaying(playing: boolean) {
+/** `showAsSong` false = a birthday THEME: the ambient sounds still make room for it, but the ♪ button does not light up (it is not a song) */
+export function setMusicPlaying(playing: boolean, showAsSong = true) {
   musicDucked = playing;
   applyVol();
-  try { set({ musicPlaying: playing }); } catch { /* */ }
+  try { set({ musicPlaying: playing && showAsSong }); } catch { /* */ }
   if (waterNodes) {
     const t = waterNodes.master.context.currentTime;
     waterNodes.master.gain.cancelScheduledValues(t);
@@ -318,7 +317,7 @@ export function setAmbientEnabled(on: boolean) {
 export function startAmbientIfNeeded() {
   // kick off CDN preload for every world as soon as sound is enabled
   preloadAllAmbients();
-  if (get().soundOn && enabled) playFile(wantedWorld || get().world || 'bedroom');
+  const w = wantedWorld || get().world || 'bedroom'; if (get().soundOn && enabled && w !== 'bedroom' && w !== 'bday') playFile(w);
 }
 
 

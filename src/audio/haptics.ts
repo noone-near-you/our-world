@@ -6,7 +6,7 @@
  *
  *  To switch it off:  set HAPTICS_ON to false,  or in the browser console:  localStorage.setItem('ow_haptics', '0')
  * ===================================================================================================== */
-export const HAPTICS_ON = true;
+export const HAPTICS_ON = false;   // OFF — the phone no longer vibrates with the fireworks / crackers (nothing calls it any more)
 
 const can = () => HAPTICS_ON && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' && (() => { try { return localStorage.getItem('ow_haptics') !== '0'; } catch { return true; } })();
 const go = (p: number | number[]) => { try { navigator.vibrate(p); } catch { /* not supported */ } };

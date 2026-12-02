@@ -1628,7 +1628,7 @@ Object.assign(nodes, {
   bday_sp_why: { steps: [{ sfx: 'chuckle' }, "You really don’t know? Look at me…"], then: 'bday_sp_ang' },
   bday_sp_dk: { steps: [{ sfx: 'heh' }, "You don’t know? Seriously?", "Okay… let me tell you."], then: 'bday_sp_ang' },
   bday_sp_ang: { steps: [{ sfx: 'hmm' }, "Of course today is special.", { wait: 400 }, "Today is the day an angel was born in this world."],
-    options: [ { label: "“Aww… *smiles*  you’re so sweet.”", next: 'bday_hb' }, { label: "“Stop it… you’re making me blush.”", next: 'bday_hb' }, { label: "“Wait… are you talking about me?”", next: 'bday_hb' } ] },
+    options: [ { label: "“Aww…  you’re so sweet.”", next: 'bday_hb' }, { label: "“Stop it… you’re making me blush.”", next: 'bday_hb' }, { label: "“Wait… are you talking about me?”", next: 'bday_hb' } ] },
   bday_hb: { steps: [{ sfx: 'smile' }, "Yes… you. Only you.", { wait: 400 }, "Happy birthday, my love.", { sfx: 'chuckle' }, "Come here…", { act: 'hug' }, "I wish I could hold you like this every single day."],
     options: [ { label: "“I miss you so much…”", next: 'bday_hb_m' }, { label: "“Don’t let go… kiss me.”", next: 'bday_hb_k' } ] },
   bday_hb_m: { steps: [{ sfx: 'sigh' }, "I know, my love. I know.", "Every day apart makes a day like this count more.", "Look at me…", { act: 'kiss' }, { sfx: 'mm' }, "Mmm… happy birthday."], then: 'bday_ask_go' },

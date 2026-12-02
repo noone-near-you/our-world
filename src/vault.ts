@@ -61,10 +61,14 @@ export async function vaultLetter(): Promise<{ heading: string | null; paras: st
   }
   return paras.length ? { heading, paras } : null;
 }
-let warmed = false;
-/** quietly open everything in the background (the voice notes and the letter), so the first tap on a voice note plays instantly */
-export function vaultWarm() {
-  if (warmed || !pass) return; warmed = true;
-  const names = ['letter', 'letter-voice', ...Array.from({ length: 15 }, (_, i) => `vn${i + 1}`), 'pdf'];
+const inUse = new Set<string>();
+/** mark a file as "playing right now" — it is never freed meanwhile */
+export const vaultUse = (name: string, on: boolean) => { if (on) inUse.add(name); else inUse.delete(name); };
+function vaultDrop(name: string) { const f = ready.get(name); if (f?.url) { try { URL.revokeObjectURL(f.url); } catch { /* */ } } ready.delete(name); pending.delete(name); }
+/** keep exactly these sealed files open in memory (opening the missing ones quietly in the background, one by one) and free every other one that is not playing:
+ *  the voice notes of the world she is in (and the next), later the letter — what has been used is thrown away, so nothing piles up */
+export function vaultKeep(names: string[]) {
+  if (!pass) return;
+  for (const n of [...ready.keys(), ...pending.keys()]) if (!names.includes(n) && !inUse.has(n)) vaultDrop(n);
   void (async () => { for (const n of names) { await vaultFile(n); await new Promise(r => setTimeout(r, 60)); } })();
 }

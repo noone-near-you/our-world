@@ -11,6 +11,20 @@ export function getAudioCtx() {
 }
 export function unlockAudio() { getAudioCtx(); }
 
+/** ONE bus for the sounds that belong to an EVENT (fireworks, crackers, cheers, the gate, the spell …).
+ *  endSfx() fades it out and replaces it, so when the event / scene is over, whatever of its sound is still ringing is cut off with it. */
+let bus: GainNode | null = null;
+export function sfxOut(): AudioNode {
+  const c = getAudioCtx();
+  if (!bus || bus.context !== c) { bus = c.createGain(); bus.connect(c.destination); }
+  return bus;
+}
+export function endSfx(ms = 350) {
+  const b = bus; if (!b) return; bus = null;
+  try { const c = getAudioCtx(); b.gain.cancelScheduledValues(c.currentTime); b.gain.setValueAtTime(b.gain.value, c.currentTime); b.gain.linearRampToValueAtTime(0, c.currentTime + ms / 1000); } catch { /* */ }
+  window.setTimeout(() => { try { b.disconnect(); } catch { /* */ } }, ms + 120);
+}
+
 export function blip(freq = 520, dur = 0.12, vol = 0.05) {
   if (!ctx || !get().soundOn) return;
   const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;

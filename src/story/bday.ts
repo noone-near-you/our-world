@@ -1,19 +1,21 @@
 import { get, set, type Opt } from '../state/store';
 import { REASONS, introsGiven, introGiven, loadProg, saveProg, resetProg, resetReplay, bdayPending, bdayInProgress } from './reasons';
 import { sfx } from '../audio/audio';
-import { startProposalMusic, stopProposalMusic, endProposalAudio, crowdCheer, crowdAww, fireworkSfx, startCrowd, FW, warmFirework } from '../audio/proposalAudio';
-import { pauseMusic, stopMusic, resumeMusic, onWorldChange, playSlot, bdayHasTheme, onUserChoseSong, isMusicActivelyPlaying, fadeOutMusic, WORLD_SONGS } from '../audio/music';
+import { startProposalMusic, stopProposalMusic, endProposalAudio, crowdCheer, crowdAww, fireworkSfx, startCrowd, FW, warmFirework, stopFireworkSfx } from '../audio/proposalAudio';
+import { pauseMusic, stopMusic, resumeMusic, onWorldChange, playTheme, primeTheme, startBedroomTheme, bdayHasTheme, themeKey, onUserChoseSong, isMusicActivelyPlaying, fadeOutMusic, themeFile } from '../audio/music';
 import { setAmbientWorld, stopAllAmbient, stopAmbient, setRainSound } from '../audio/ambient';
 import { BDS, RW } from '../worlds/bdayFilm';
-import { VEH } from '../worlds/bdayJourney';
+import { VEH, resetVctl, honkFlash } from '../worlds/bdayJourney';
 import { BD, BDFX, CINE } from '../worlds/anchors';
-import { engineHum, engineStop, driveWind, crackers, gateSfx, playBirdsFile, stopBirdsFile, spellSfx, playCelebrationSong, stopCelebrationSong, CELEBRATION_SECONDS } from '../audio/bdayAudio';
+import { setCrackerGate, engineHum, engineStop, driveWind, crackers, gateSfx, playBirdsFile, stopBirdsFile, spellSfx, playHorn, playCelebrationSong, stopCelebrationSong, warmCelebrationSong, CELEBRATION_SECONDS, playSakuraSong, stopSakuraSong, warmSakuraSong } from '../audio/bdayAudio';
 import { fxStart, fxStopAll, FXD, cycleSky, cycleKSky, resetSky, FAIRY, fairyReset, RIDE, RIDE_LEN, rideReset, type Magic } from '../worlds/bdayFx';
-import { startRadio, stopRadio, radioAvailable, radioIsOn } from '../audio/carRadio';
+import { startRadio, stopRadio, radioAvailable, radioIsOn, warmRadio } from '../audio/carRadio';
 import { play, doAct } from './engine';
 import { ride as chatRide } from './script';
 import { LETTER_VOICE } from './letter';
-import { vaultFile, vaultCached, vaultWarm } from '../vault';
+import { vaultFile, vaultCached, vaultKeep, vaultUse } from '../vault';
+import { preload, drop, dropAll } from '../audio/preload';
+import { endSfx } from '../audio/audio';
 
 /* ================= THE BIRTHDAY JOURNEY (flow) =================
  * invitation (script.ts: bday_* nodes) → new clothes → house → mountain drive → flower valley → golden palace → hall: surprise,
@@ -39,14 +41,16 @@ const OUTFIT: ('maxi' | 'beach' | 'wedding' | 'hogwarts' | 'winter')[] = ['maxi'
 const dress = (o: string) => set({ outfit: o as 'maxi', clothSeed: Math.floor(Math.random() * 1e9) });
 /** the birds of the garden world sing in the sunny scenes */
 const BIRD_SCENES = ['meadow', 'r2', 'r5', 'r10'];
-function ambienceFor(id: string) { try { if (BIRD_SCENES.includes(id)) setAmbientWorld('garden'); else stopAmbient(); setRainSound(false); } catch { /* */ } }
-/** your own song for this scene (src/audio/music.ts → WORLD_SONGS.bday_<scene>), otherwise the built-in romantic music keeps playing */
+/** no ambient sounds in the birthday scenes: only the scene's own theme (the birds / rain buttons still work when she presses them) */
+function ambienceFor(_id: string) { try { stopAmbient(); setRainSound(false); } catch { /* */ } }
+/** your own song for this scene (src/audio/music.ts → BDAY_THEMES.<scene>), otherwise the built-in romantic music keeps playing */
 let fileTheme = false, userSong = false;
 /** she picked her own song from the music panel: the birthday world's background theme (built-in or file) stops and does not come back while her song plays */
 onUserChoseSong(w => { if (w !== 'bday') return; userSong = true; fileTheme = false; themeHeld = false; try { endProposalAudio(); } catch { /* */ } });
 /** the built-in romantic background music — but never on top of a song she chose herself */
-const bgMusic = () => { if (radioIsOn()) return; if (userSong && isMusicActivelyPlaying()) return; startProposalMusic(); };
-function theme() { try { if (radioIsOn()) return; if (userSong) { if (isMusicActivelyPlaying()) return; userSong = false; } if (bdayHasTheme()) { endProposalAudio(); set({ musicWanted: true }); playSlot('bday', 0, false); fileTheme = true; } else if (fileTheme) { stopMusic(); bgMusic(); fileTheme = false; } } catch { /* */ } }
+/** the old built-in synthesized romantic music is GONE from the birthday: scenes without a theme file are simply silent */
+const bgMusic = () => { /* removed on purpose */ };
+function theme() { try { if (radioIsOn()) return; if (userSong) { if (isMusicActivelyPlaying()) return; userSong = false; } if (bdayHasTheme()) { endProposalAudio(); set({ musicWanted: true }); playTheme(themeKey(get().bd), false); fileTheme = true; } else { if (fileTheme || isMusicActivelyPlaying()) stopMusic(); endProposalAudio(); fileTheme = false; } } catch { /* */ } }
 /** the buttons on the left: rain, birds, lanterns … */
 /** Glowing Forest 🧚: a little fairy flies in, circles her, casts a spell — and she becomes a princess (gown + crown) while the fairy tells her how beautiful she is */
 let fairyBusy = false;
@@ -250,10 +254,11 @@ function magicEffect(m: Magic) {
   } catch { /* */ }
 }
 
+setCrackerGate(() => BDFX.fw > 0 || get().bd === 'meadow');   // the crackers are only heard while fireworks show in the sky
 /** fade out → switch the birthday scene → fade in */
-async function cut(id: string) { set({ fade: 1 }); await sleep(750); set({ bd: id, bdAt: now() }); theme(); ambienceFor(id); await sleep(250); set({ fade: 0 }); }
+async function cut(id: string) { set({ fade: 1 }); await sleep(750); endSfx(300); set({ bd: id, bdAt: now() }); theme(); ambienceFor(id); await sleep(250); set({ fade: 0 }); }
 /** the magic transition between the reason worlds: a flash, the old world dissolves into the new one */
-async function morph(id: string, outfit?: string) { try { stopRadio(300); } catch { /* */ } chatTok++; resetTalkCount(); if (owned()) set({ line: '', options: [] }); set({ flash: now(), bdItems: [], busy: true }); fxStopAll(); fairyReset(); rideReset(); rideTok++; stopBirdsFile(); resetSky(); try { sfx('chime'); setRainSound(false); } catch { /* */ } await sleep(500); set({ bd: id, bdAt: now() }); if (outfit) dress(outfit); theme(); ambienceFor(id); BDFX.fw = 0; }
+async function morph(id: string, outfit?: string) { try { stopRadio(300); endSfx(300); } catch { /* */ } chatTok++; resetTalkCount(); if (owned()) set({ line: '', options: [] }); set({ flash: now(), bdItems: [], busy: true }); fxStopAll(); fairyReset(); rideReset(); rideTok++; stopBirdsFile(); resetSky(); try { sfx('chime'); setRainSound(false); } catch { /* */ } await sleep(500); set({ bd: id, bdAt: now() }); if (outfit) dress(outfit); theme(); ambienceFor(id); BDFX.fw = 0; }
 
 function enterWorldState(first: string) {
   resetTalkCount(); if (!TRAVEL.includes(first)) { try { stopRadio(300); } catch { /* */ } }
@@ -264,13 +269,13 @@ function enterWorldState(first: string) {
 }
 const hush = () => { try { stopRadio(300); stopMusic(); stopAllAmbient(); } catch { /* */ } };
 
-const TRAVEL = ['house', 'drive', 'loop'];
+const TRAVEL = ['house', 'drive', 'loop', 'lavender', 'cliff', 'village', 'wisteria'];
 /** she switched the car radio off with its ✕ button: the built-in romantic music takes over */
-export function radioOff() { try { stopRadio(900); bgMusic(); } catch { /* */ } }
+export function radioOff() { try { stopRadio(900); } catch { /* */ } }
 /** called by the dialogue (a `{ bday: '…' }` step at the end of a node) */
 export async function bdayStep(name: string) {
   if (running) return;
-  vaultWarm(); running = true; if (name === 'journey' || name === 'journey_bike' || name === 'resume') userSong = false; if (name === 'journey' || name === 'journey_bike') { skipReq = false; resetTalkCount(); }
+  running = true; if (name === 'journey' || name === 'journey_bike' || name === 'resume') userSong = false; if (name === 'journey' || name === 'journey_bike') { resetVctl(); skipReq = false; resetTalkCount(); }
   if (name === 'journey' || name === 'journey_bike') setVehicle(name === 'journey_bike');
   try {
     if (name === 'journey' || name === 'journey_bike') await runJourney();
@@ -288,9 +293,9 @@ export async function bdayStep(name: string) {
 
 /** THE THEME STEPS ASIDE while any voice is speaking (a reason's voice note, the voice reading the letter): it pauses, and continues afterwards.
  *  (a song she chose herself, or the car radio, is not touched here — they already replace the theme completely) */
-const speaking = new Set<HTMLAudioElement>(); let themeHeld = false;
-function holdTheme() { if (themeHeld || userSong || radioIsOn()) return; themeHeld = true; try { if (fileTheme) pauseMusic(); else stopProposalMusic(); } catch { /* */ } }
-function releaseTheme() { setTimeout(() => { if (!themeHeld || speaking.size) return; themeHeld = false; try { if (userSong || radioIsOn() || FW.celebrate) return; if (fileTheme) resumeMusic(); else bgMusic(); } catch { /* */ } }, 350); }   // (a short delay: going straight from one voice note to the next must not make the theme blip back)
+const speaking = new Set<HTMLAudioElement>(); let themeHeld = false, heldFile = false;
+function holdTheme() { if (themeHeld || userSong || radioIsOn()) return; themeHeld = true; heldFile = isMusicActivelyPlaying(); try { if (heldFile) pauseMusic(); else stopProposalMusic(); } catch { /* */ } }
+function releaseTheme() { setTimeout(() => { if (!themeHeld || speaking.size) return; themeHeld = false; try { if (userSong || radioIsOn() || FW.celebrate) return; if (heldFile) resumeMusic(); else if (get().world === 'bday') bgMusic(); } catch { /* */ } }, 350); }   // (a short delay: going straight from one voice note to the next must not make the theme blip back)
 /** hook a voice element: theme pauses while it plays, returns when it pauses / ends / fails / is dropped */
 function watchVoice(a: HTMLAudioElement) {
   const on = () => { speaking.add(a); holdTheme(); }, off = () => { speaking.delete(a); if (!speaking.size) releaseTheme(); };
@@ -307,10 +312,10 @@ function startLetterVoice() {
     a.onplay = () => set({ bdLetterVoice: 'playing' }); a.onpause = () => { if (letterA === a) set({ bdLetterVoice: 'paused' }); };
     a.onended = () => { if (letterA === a) set({ bdLetterVoice: 'paused' }); }; a.onerror = () => { if (letterA === a) set({ bdLetterVoice: 'none' }); };
     const go = (url: string) => { if (letterA !== a) return; a.src = url; void a.play().catch(() => { if (letterA === a) set({ bdLetterVoice: 'paused' }); }); };   // blocked by the browser → the icon lets her start it
-    const hit = vaultCached('letter-voice'); if (hit) go(hit.url); else void vaultFile('letter-voice').then(f => go(f ? f.url : letterUrl(LETTER_VOICE)));   // your sealed voice letter first (src/vault.ts), else public/letter/
+    vaultUse('letter-voice', true); const hit = vaultCached('letter-voice'); if (hit) go(hit.url); else void vaultFile('letter-voice').then(f => go(f ? f.url : letterUrl(LETTER_VOICE)));   // your sealed voice letter first (src/vault.ts), else public/letter/
   } catch { /* */ }
 }
-export function stopLetterVoice() { const a = letterA; letterA = null; if (a) { try { a.pause(); a.src = ''; } catch { /* */ } speaking.delete(a); if (!speaking.size) releaseTheme(); } set({ bdLetterVoice: 'none' }); }
+export function stopLetterVoice() { const a = letterA; letterA = null; if (a) { try { a.pause(); a.src = ''; } catch { /* */ } speaking.delete(a); if (!speaking.size) releaseTheme(); } vaultUse('letter-voice', false); set({ bdLetterVoice: 'none' }); }
 /** the round icon, top right of the letter: stop / play his voice */
 export function toggleLetterVoice() {
   const a = letterA; if (!a) { startLetterVoice(); return; }
@@ -334,7 +339,7 @@ export function closeLetter(_early = false) {
   if (!_early) forgetJourney();   // she read it to the last card → the journey is complete (leaving with the ✕ does not count as reading)
 }
 /** the download pop-ups: letter first, then the voice note */
-export function letterNext() { const st = get().bdLetter; if (st === 'dl1') set({ bdLetter: 'dl2' }); else if (st === 'dl2') { set({ bdLetter: 'off' }); const d = letterDone; letterDone = null; d?.(); } }
+export function letterNext() { const st = get().bdLetter; if (st === 'dl1') set({ bdLetter: 'dl2' }); else if (st === 'dl2') { set({ bdLetter: 'off' }); vaultKeep([]); const d = letterDone; letterDone = null; d?.(); } }
 async function runLetterNow() {
   set({ busy: true, line: '', options: [] }); await sleep(500);
   try { pauseMusic(); } catch { /* */ }
@@ -353,18 +358,36 @@ async function runLetterLater() {
 }
 
 /** car or bike: remembered (also for the walk home at the very end) */
+/** the journey scenes in which the top-right button swaps car ⇄ bike on the spot */
+export const SWAP_SCENES = ['drive', 'loop', 'lavender', 'cliff', 'village', 'wisteria'];
+let swapAt = 0;
+/** tap: the car becomes the bike (or the bike becomes the car again) exactly where they are, in a little burst of magic */
+export function swapVehicle() {
+  const g = get(); if (g.world !== 'bday' || !SWAP_SCENES.includes(g.bd) || skipReq || Date.now() - swapAt < 700) return;
+  swapAt = Date.now(); setVehicle(!VEH.bike); set({ flash: now() });
+  try { sfx('chime'); engineHum(VEH.bike ? 0.9 : 0.7); } catch { /* */ }
+  sub(VEH.bike ? 'Hold on to me — bike time! 🏍️' : 'Back to the car — cosy and warm 🚗', 2600);
+}
 function setVehicle(bike: boolean) { VEH.bike = bike; BDS.vehicle = bike ? 'bike' : 'car'; set({ bdBike: bike }); try { localStorage.setItem('bdVeh', bike ? 'bike' : 'car'); } catch { /* */ } }
 try { if (localStorage.getItem('bdVeh') === 'bike') { VEH.bike = true; BDS.vehicle = 'bike'; set({ bdBike: true }); } } catch { /* */ }
-/** the hall's own short theme (src/audio/music.ts → WORLD_SONGS.bday_hall) melts away as they walk in; the romantic background music carries on */
-async function fadeHallTheme() {
-  if (!fileTheme || !WORLD_SONGS.bday_hall?.some(x => x.file)) return;
-  try { await fadeOutMusic(1800); } catch { /* */ }
-  fileTheme = false; try { bgMusic(); } catch { /* */ }
+/* ---------------- MEMORY PLAN (see audio/preload.ts): what is fetched ahead, and what is thrown away once it has been used ---------------- */
+const themeOf = (k: string) => themeFile(k);
+const warmT = (keys: string[], prio: number) => keys.forEach((k, i) => { const f = themeOf(k); if (f) void preload(f, prio - i * 0.1); });
+const dropT = (keys: string[]) => keys.forEach(k => { const f = themeOf(k); if (f) drop(f); });
+const RK = Array.from({ length: 10 }, (_, i) => `r${i + 1}`);
+const voicesOf = (w: number) => REASONS.slice(w * 10, w * 10 + 10).filter(r => r.voice).map(r => { const m = /voice\/(\d+)\./.exec(r.voice); return m ? `vn${Number(m[1])}` : ''; }).filter(Boolean);
+/** she is in reason world `w`: its theme + the next world's theme + the voice notes of this world and the next are ready; every theme from further away and everything from the journey is freed */
+function planWorld(w: number) {
+  primeTheme(w < 9 ? `r${w + 2}` : 'sakura');   // the next theme sits ready in a spare player: it starts the instant it is needed
+  warmT([`r${w + 1}`], 9); if (w < 9) warmT([`r${w + 2}`], 5); if (w >= 8) warmT(['sakura'], 4);
+  dropT(['outside', 'hall', 'bedroom']); dropT(RK.filter((_, i) => Math.abs(i - w) > 1));
+  vaultKeep([...voicesOf(w), ...(w < 9 ? voicesOf(w + 1) : [])]);
 }
 /* ---------------- 1 · clothes, house, drive, valley, palace, hall ---------------- */
 async function runJourney() {
+  warmT(['outside'], 6); primeTheme('outside'); warmRadio(2); warmT(['hall'], 4);   // the drive's audio is fetched ahead while she changes
   set({ options: [], line: '', busy: true, fade: 1 }); await isleep(800); if (skipReq) return;
-  hush(); try { if (bdayHasTheme()) theme(); else bgMusic(); } catch { /* */ }   // the bedroom theme (public/music/birthday/bedroom.mp3) while she changes
+  try { if (bdayHasTheme() && isMusicActivelyPlaying()) { stopRadio(300); stopAllAmbient(); } else hush(); if (bdayHasTheme()) theme(); else bgMusic(); } catch { /* */ }   // the bedroom theme (bedroom.mp3) simply keeps playing while she changes — it does not restart
   // new clothes (still in the bedroom, in the dark): she in a new maxi dress, he in his best
   set({ outfit: 'maxi', pose: 'stand', clothSeed: Math.floor(Math.random() * 1e9), caption: 'A little later…' }); await isleep(2400); if (skipReq) return; set({ caption: '' });
   set({ fade: 0 }); await isleep(1300); if (skipReq) return;
@@ -372,35 +395,57 @@ async function runJourney() {
   // → their house
   set({ fade: 1 }); await isleep(800); if (skipReq) return;
   enterWorldState('house'); await isleep(450); if (skipReq) return; set({ fade: 0 });
-  try { engineHum(0.4); } catch { /* */ }
-  if (radioAvailable()) { try { endProposalAudio(); stopMusic(); fileTheme = false; themeHeld = false; } catch { /* */ } startRadio(); } else theme();   // the car radio (src/audio/carRadio.ts) plays your songs while they travel
+  theme();   // the outside theme while they walk to the car …
+  later(() => { if (!skipReq) { try { engineHum(0.6); driveWind(0.12); } catch { /* */ } } }, 10900);   // the engine starts the moment the car / bike starts (scene t ≈ 11.4 s) …
+  later(async () => {   // … and the radio (src/audio/carRadio.ts) a heartbeat after it, never before: the panel appears only now
+    if (skipReq) return;
+    try { if (!skipReq) startRadio(); } catch { /* */ }   // outside.mp3 simply carries on, ducked, under the songs
+  }, 11700);
   sub('The road is waiting…', 3600);
-  await isleep(17600); if (skipReq) return;
+  palaceReq = false;
+  travel: {   // (the SKIP button during the journey jumps out of this block straight to the valley and the palace gate)
+  await isleep(17600); if (skipReq) return; if (palaceReq) break travel;
   // → the mountain drive
   await cut('drive'); if (skipReq) return; try { engineHum(0.7); driveWind(0.3); } catch { /* */ }
-  if (VEH.bike) {
-    // the bike: the mountain road, then the great rounded ride high round the mountain
-    sub('Hold on tight, my love…', 4200); later(() => sub('Mountains, and a road that doesn’t want to end…', 4800), 14000); later(() => sub('Wherever this goes… I’m with you.', 4400), 30000);
-    await isleep(49800); if (skipReq) return;
+  // the mountain road. She may swap between car and bike at any moment (top-right button), so the sequence follows what she is riding when this part ends
+  sub(VEH.bike ? 'Hold on tight, my love…' : 'Mountains, and a road that doesn’t want to end…', 4600);
+  later(() => { if (get().bd === 'drive') sub(VEH.bike ? 'Mountains, and a road that doesn’t want to end…' : 'Wherever this goes… I’m with you.', 4600); }, 14000);
+  later(() => { if (get().bd === 'drive') sub('Wherever this goes… I’m with you.', 4400); }, 30000);
+  later(() => { if (get().bd === 'drive' && !VEH.bike) sub('Just a little further…', 4200); }, 52000);
+  await isleep(49800); if (skipReq) return; if (palaceReq) break travel;
+  if (VEH.bike) {   // on the bike: the great rounded ride high round the mountain
     await cut('loop'); if (skipReq) return; try { engineHum(0.9); driveWind(0.5); } catch { /* */ }
-    sub('Look at the world from up here…', 4600); later(() => sub('All the way round the mountain — just you, me, and the wind.', 5400), 11000); later(() => sub('Almost there…', 3800), 28000);
+    sub('Look at the world from up here…', 4600); later(() => { if (get().bd === 'loop') sub('All the way round the mountain — just you, me, and the wind.', 5400); }, 11000); later(() => { if (get().bd === 'loop') sub('Almost there…', 3800); }, 28000);
     await isleep(34500); if (skipReq) return;
-  } else {
-    sub('Mountains, and a road that doesn’t want to end…', 5200); later(() => sub('Wherever this goes… I’m with you.', 4600), 24000); later(() => sub('Just a little further…', 4200), 52000);
-    await isleep(75600); if (skipReq) return;
+  } else { await isleep(25800); if (skipReq) return; }   // in the car: the long zoom-out over the whole mountain valley
+  if (palaceReq) break travel;
+  // → four more places on the long road to the palace (~36 s each)
+  const STOPS: { id: string; subs: [number, string, number][] }[] = [
+    { id: 'lavender', subs: [[1000, 'Lavender… as far as the eye can see.', 4600], [12000, 'Golden light, purple fields… I could drive through this forever.', 5200], [25000, 'Breathe it in, my love — summer smells like you.', 4600]] },
+    { id: 'cliff', subs: [[1000, 'The sea at night… and a lighthouse watching over us.', 4800], [13000, 'Look — the moon is following us across the water.', 4800], [25000, 'If I could stop time, I’d stop it right here.', 4600]] },
+    { id: 'village', subs: [[1000, 'A tiny village, wrapped in fairy lights…', 4600], [13000, 'Lanterns floating down the river… make a wish, my love.', 5000], [26000, 'Every window is warm… but none as warm as you.', 4600]] },
+    { id: 'wisteria', subs: [[1000, 'A tunnel of wisteria… they say lovers who pass through it never part.', 5400], [14000, 'Close your eyes for a second… feel the petals fall.', 4800], [26000, 'And that light at the end… is the valley, waiting for us.', 4800]] },
+  ];
+  for (const st of STOPS) {
+    await cut(st.id); if (skipReq) return; try { engineHum(0.7); driveWind(0.3); } catch { /* */ }
+    st.subs.forEach(([at, txt, ms]) => later(() => { if (get().bd === st.id) sub(txt, ms); }, at));
+    await isleep(36000); if (skipReq) return; if (palaceReq) break;
   }
+  }   // end of the travel block
+  const OFF = palaceReq ? 13000 : 0;   // SKIP pressed on the road: the valley scene starts the moment the car / bike has arrived in front of the palace (they step off and walk in)
+  palaceReq = false;
   // → the valley of flowers
   try { stopRadio(1800); } catch { /* */ }   // the radio fades out as they arrive in the valley
-  await cut('meadow'); if (skipReq) return; try { engineStop(); driveWind(0.12); } catch { /* */ }
-  sub('And then… a valley of flowers.', 4600); later(() => sub('Butterflies of every colour…', 4400), 22000); later(() => sub('And on the hill — a golden palace, waiting for you.', 4800), 46000); later(() => sub('Go on, my love… open the gate.', 4200), 57000);
-  later(() => { try { gateSfx(); } catch { /* */ } }, 55500);
-  later(() => { try { crackers(9000); crowdCheer(); sfx('chime'); } catch { /* */ } set({ cheer: now(), confetti: now() }); }, 58000);
-  later(() => { try { crowdCheer(); } catch { /* */ } set({ cheer: now() }); }, 63000);
-  await isleep(62800); if (skipReq) return;
+  primeTheme('hall'); await cut('meadow'); if (skipReq) return; try { engineStop(); driveWind(0.12); } catch { /* */ }
+  if (OFF) set({ bdAt: now() - OFF });
+  if (!OFF) sub('And then… a valley of flowers.', 4600); if (!OFF) later(() => sub('Butterflies of every colour…', 4400), 22000); later(() => sub('And on the hill — a golden palace, waiting for you.', 4800), 46000 - OFF); later(() => sub('Go on, my love… open the gate.', 4200), 57000 - OFF);
+  later(() => { try { gateSfx(); } catch { /* */ } }, 55500 - OFF);
+  later(() => { try { crackers(9000); crowdCheer(); sfx('chime'); } catch { /* */ } set({ cheer: now(), confetti: now() }); }, 58000 - OFF);
+  later(() => { try { crowdCheer(); } catch { /* */ } set({ cheer: now() }); }, 63000 - OFF);
+  await isleep(62800 - OFF); if (skipReq) return;
   // → inside the palace: NO fade. The gate finishes opening (scene t ≈ 63 s) and at that very moment we are inside, fireworks and all
-  set({ bd: 'hall', bdAt: now() }); theme(); ambienceFor('hall'); try { driveWind(0); startCrowd(); crowdAww(); fireworkSfx(); crowdCheer(); sfx('chime'); } catch { /* */ } set({ cheer: now(), confetti: now() });
-  // your bday_hall theme (if you added one) melts away after a few seconds:
-  later(() => { void fadeHallTheme(); }, 4600);
+  set({ bd: 'hall', bdAt: now() }); dropT(['outside']); warmCelebrationSong(); theme(); ambienceFor('hall'); try { driveWind(0); crowdAww(); fireworkSfx(); crowdCheer(); sfx('chime'); } catch { /* */ } set({ cheer: now(), confetti: now() });
+  // hall.mp3 plays the whole time they are in the hall: only the birthday song replaces it, and it returns when the song has finished (runCelebrate)
   later(() => { try { sfx('smile'); } catch { /* */ } }, 9500);
   later(() => { try { fireworkSfx(); crowdCheer(); sfx('chime'); } catch { /* */ } set({ cheer: now(), confetti: now() }); }, 19800);
   later(() => { try { fireworkSfx(); } catch { /* */ } }, 21300);
@@ -415,7 +460,7 @@ async function runJourney() {
 async function runCelebrate() {
   set({ busy: true, line: '', options: [] });
   BDS.hall = 'celebrate'; BDS.hallT0 = (now() - get().bdAt) / 1000;
-  FW.celebrate = true; try { warmFirework(); endProposalAudio(); fadeOutMusic(900); fileTheme = false; setTimeout(playCelebrationSong, 900); } catch { /* */ }   // the background theme steps aside for her birthday song
+  warmT(['r1', 'r2'], 6); primeTheme('r1'); FW.celebrate = true; try { warmFirework(); endProposalAudio(); fadeOutMusic(900); fileTheme = false; setTimeout(playCelebrationSong, 900); } catch { /* */ }   // the background theme steps aside for her birthday song
   const C = CELEBRATION_SECONDS * 1000;
   try {
     try { crowdCheer(); fireworkSfx(); sfx('chime'); } catch { /* */ } set({ cheer: now(), confetti: now(), flash: now() });
@@ -424,7 +469,7 @@ async function runCelebrate() {
     sub('Happy Birthday!', 5200);
     later(() => sub('Today is all about you, Ishu', 5000), 12500); later(() => sub('Every light up there is for you…', 5000), 22000); later(() => sub('Thank you for being born, my love', 5200), 30000); later(() => sub('I love you. Happy Birthday!', 6000), 37500);
     await isleep(C + 1500); if (skipReq) return;
-  } finally { FW.celebrate = false; stopCelebrationSong(); if (!skipReq) theme(); }
+  } finally { FW.celebrate = false; stopCelebrationSong(); endSfx(700); if (!skipReq) theme(); }
   BDS.hall = 'talk'; BDS.hallT0 = (now() - get().bdAt) / 1000; BDFX.fw = 1;
   set({ busy: false }); await isleep(500); if (skipReq) return;
   play('bday_reasons1');
@@ -472,8 +517,13 @@ export function bdayJump(w: number) {
   jumpTo = w; wakeAll();
 }
 /** the SKIP button (top-left): leave the road / palace story and go straight to the reason worlds */
+let palaceReq = false;
 export function bdaySkip() {
-  const g = get(); if (g.world !== 'bday' || !['house', 'drive', 'loop', 'meadow', 'hall'].includes(g.bd) || skipReq) return;
+  const g0 = get();
+  if (running && g0.world === 'bday' && TRAVEL.includes(g0.bd) && !skipReq && !palaceReq) {   // still travelling: skip the journey and arrive at the valley / palace right away
+    palaceReq = true; for (const t of jt.splice(0)) clearTimeout(t); set({ bdSub: '' }); wakeAll(); return;
+  }
+  const g = get(); if (g.world !== 'bday' || !['house', 'drive', 'loop', 'lavender', 'cliff', 'village', 'wisteria', 'meadow', 'hall'].includes(g.bd) || skipReq) return;
   skipFresh = true; for (const t of jt.splice(0)) clearTimeout(t); set({ bdSub: '' });
   if (running) { skipReq = true; wakeAll(); } else play('bday_skip');   // (a running journey notices and hands over; in the palace talk we interrupt the dialogue)
 }
@@ -488,6 +538,7 @@ export function bdaySkipAll() {
 async function runReasons(resumed = false, startW?: number) {
   let w = startW ?? firstUndone(loadProg().per), fresh = !resumed;
   while (w >= 0) {
+    planWorld(w);
     if (fresh) {
       await morph(`r${w + 1}`, OUTFIT[w]); if (skipAllReq) break; saveProg({ cur: w });
       sub(`Reasons ${w * 10 + 1}–${w * 10 + 10}  ·  ${RW[w].name}`, 4800);
@@ -567,14 +618,15 @@ const voiceUrl = (u: string) => `${(import.meta as unknown as { env: { BASE_URL:
 function startVoice(src: string, n: number) {
   stopVoice(); set({ bdVoice: { n, src } });
   try {
-    const a = new Audio(); voiceA = a; a.preload = 'auto'; watchVoice(a); a.onended = () => { setTimeout(() => { if (voiceA === a) { set({ bdVoice: null }); voiceA = null; } }, 900); }; a.onerror = () => { /* the file is not there yet: the player shows "not found" */ };
+    const a = new Audio(); voiceA = a; a.preload = 'auto'; watchVoice(a); a.onended = () => { if (voiceVn) { vaultUse(voiceVn, false); voiceVn = ''; } setTimeout(() => { if (voiceA === a) { set({ bdVoice: null }); voiceA = null; } }, 900); }; a.onerror = () => { /* the file is not there yet: the player shows "not found" */ };
     const go = (url: string) => { if (voiceA !== a) return; a.src = url; void a.play().catch(() => { /* */ }); };
-    const m = /voice\/(\d+)\./.exec(src), vn = m ? `vn${Number(m[1])}` : '', hit = vn ? vaultCached(vn) : undefined;   // reasons/voice/07.mp3 → your sealed vn7 (src/vault.ts)
+    const m = /voice\/(\d+)\./.exec(src), vn = m ? `vn${Number(m[1])}` : '', hit = vn ? vaultCached(vn) : undefined; if (vn) { voiceVn = vn; vaultUse(vn, true); }   // reasons/voice/07.mp3 → your sealed vn7 (src/vault.ts)
     if (hit) go(hit.url); else if (vn) void vaultFile(vn).then(f => go(f ? f.url : voiceUrl(src))); else go(voiceUrl(src));
   } catch { /* */ }
 }
 export const getVoice = () => voiceA;
-export function stopVoice() { const a = voiceA; try { a?.pause(); } catch { /* */ } voiceA = null; if (a) { speaking.delete(a); if (!speaking.size) releaseTheme(); } set({ bdVoice: null }); }
+let voiceVn = '';
+export function stopVoice() { if (voiceVn) { vaultUse(voiceVn, false); voiceVn = ''; } const a = voiceA; try { a?.pause(); } catch { /* */ } voiceA = null; if (a) { speaking.delete(a); if (!speaking.size) releaseTheme(); } set({ bdVoice: null }); }
 export function toggleVoice() { const a = voiceA; if (!a) return; if (a.paused) void a.play().catch(() => { /* */ }); else a.pause(); }
 export function seekVoice(f: number) { const a = voiceA; if (a && isFinite(a.duration)) a.currentTime = Math.max(0, Math.min(a.duration, a.duration * f)); }
 
@@ -583,20 +635,23 @@ async function runFinale(fromResume = false) {
   set({ busy: true, options: [], line: '' }); fxStopAll();
   if (!fromResume) { await say('That’s all one hundred…', 3000); await say('And I’d still have so many more.', 3400); await say('Happy birthday, my love.', 3600); clearLine(); }
   stopVoice(); saveProg({ stage: 'finale', opened: 100 });
+  warmT(['sakura'], 9); warmT(['outside'], 5); try { warmSakuraSong(); warmFirework(); } catch { /* */ } warmT(['bedroom'], 4); dropT(RK); vaultKeep(['letter', 'letter-voice', 'pdf']);   // the sakura theme + the letter's files are ready; every reason world's theme and voice note is freed
   BDS.kissEnd = false; BDS.kissT = 0; set({ flash: now(), bdItems: [] }); try { sfx('chime'); crowdCheer(); } catch { /* */ } await sleep(550);
-  dress('maxi'); set({ bd: 'sakura', bdAt: now(), bdShow: false, fade: 0 }); theme(); ambienceFor('sakura'); sub('Happy Birthday, my love…', 4600);
+  dress('maxi'); set({ bd: 'sakura', bdAt: now(), bdShow: false, fade: 0 }); theme(); try { playSakuraSong(); } catch { /* */ } ambienceFor('sakura'); sub('Happy Birthday, my love…', 4600);
   // the one long scene (see bdayFilm.tsx → sakura): the tree grows · the kiss · petals, leaves and blossoms · the camera circles them · the sky turns to night · angels · fireworks
   later(() => { try { sfx('chime'); } catch { /* */ } sub('Every blossom is a wish for you…', 4200); }, 9800);
   later(() => { try { sfx('kiss'); } catch { /* */ } }, 12800);
   later(() => { try { sfx('chime'); crowdAww(); } catch { /* */ } }, 13400);
   later(() => { try { crackers(14000); crowdCheer(); fireworkSfx(); sfx('chime'); } catch { /* */ } set({ cheer: now(), confetti: now() }); sub('Look at the sky, my love…', 4200); }, 25000);
   later(() => { sub('I love you, Ishu 💗', 5200); try { crowdCheer(); } catch { /* */ } set({ cheer: now() }); }, 30000);
-  later(() => { try { crowdCheer(); fireworkSfx(); } catch { /* */ } set({ cheer: now() }); }, 37000);
-  later(() => { try { crackers(11000); crowdCheer(); fireworkSfx(); sfx('chime'); } catch { /* */ } set({ cheer: now(), confetti: now() }); sub('Happy Birthday!', 5200); }, 42500);
-  later(() => { try { crowdCheer(); crackers(6000); } catch { /* */ } set({ cheer: now() }); }, 50000);
+  later(() => { try { crowdCheer(); fireworkSfx(0.2, 0.6); } catch { /* */ } set({ cheer: now() }); }, 37000);
+  later(() => { try { crackers(8000); crowdCheer(); fireworkSfx(0.2, 0.35); sfx('chime'); } catch { /* */ } set({ cheer: now(), confetti: now() }); sub('Happy Birthday!', 5200); }, 42500);
+  later(() => { try { crowdCheer(); } catch { /* */ } set({ cheer: now() }); }, 50000);
   later(() => { try { sfx('sigh'); } catch { /* */ } }, 58500);
+  for (let t = 26000; t < 52000; t += 1700 + (t % 3) * 400) later(() => { try { fireworkSfx(0.1, t < 40000 ? 0.8 : Math.max(0.1, 0.8 - ((t - 40000) / 12000) * 0.7)); } catch { /* */ } }, t);   // …and they die down well before the camera comes round in front of them   // the fireworks of the night sky have their sound (fireworks.mp3) for as long as they last
+  later(() => { try { stopFireworkSfx(); } catch { /* */ } }, 53000);
   await isleep(65500); if (skipAllReq) { /* nothing to skip here */ }
-  BDS.kissEnd = true; BDS.kissT = (now() - get().bdAt) / 1000; sub('', 10);
+  BDS.kissEnd = true; BDS.kissT = (now() - get().bdAt) / 1000; sub('', 10); try { stopSakuraSong(3500); stopFireworkSfx(); } catch { /* */ }
   set({ busy: false }); await sleep(900);
   play('bday_end');
 }
@@ -610,6 +665,7 @@ async function runFinaleReplay() {
 /** the film director (CINE) must let go of the characters, the camera and the lights when the birthday world ends, or the bedroom shows nobody */
 export function releaseDirector() { CINE.on = false; CINE.look = null; CINE.lights = null; CINE.speaker = ''; for (const p of CINE.p) { p.vis = true; p.walk = false; p.sit = false; p.fly = false; } }
 async function runHome() {
+  try { stopSakuraSong(800); } catch { /* */ }
   set({ busy: true, line: '', options: [] }); await sleep(300);
   await cut('home'); BDFX.fw = 0; BDFX.sakura = 0; BDFX.petals = 0; BDFX.shower = 0; BDFX.night = 0; BDFX.angels = 0; if (!fileTheme) { try { endProposalAudio(); bgMusic(); } catch { /* */ } }
   sub('Home…', 4000); await sleep(21500);
@@ -619,11 +675,14 @@ async function runHome() {
   saveProg({ stage: 'finale', opened: 100 });   // NOT 'done' yet: if she leaves before the letter is read / downloaded, the next visit starts again at the sakura ending
   set({ world: 'bedroom', bd: '', bdShow: false, bdItems: [], bdChit: null, bdVoice: null, bdSub: '', outfit: 'casual', pose: 'sit', clothSeed: Math.floor(Math.random() * 1e9), tod: 'night', lamp: true, caption: '', busy: false, line: '', options: [] });
   releaseDirector();   // the bedroom's own camera + the two characters take over again (they were hidden by the walk-home scene)
-  try { setAmbientWorld('bedroom'); onWorldChange('bedroom'); resumeMusic(); } catch { /* */ }
+  dropT(['sakura']); try { stopAmbient(); fileTheme = false; startBedroomTheme(true); } catch { /* */ }
   await sleep(500); set({ fade: 0 }); await sleep(1500);
   play('bday_after');
 }
 
 export { resetProg, bdayPending, bdayInProgress };
 /** stop everything (leaving the world by any other way) */
-export function bdayAbort() { try { stopRadio(200); } catch { /* */ } releaseDirector(); stopVoice(); try { engineStop(); driveWind(0); } catch { /* */ } running = false; set({ bd: '', bdShow: false, bdItems: [], bdChit: null, bdSub: '' }); }
+export function bdayAbort() { try { stopSakuraSong(300); stopFireworkSfx(); stopRadio(200); endSfx(200); dropAll(); vaultKeep([]); } catch { /* */ } releaseDirector(); stopVoice(); try { engineStop(); driveWind(0); } catch { /* */ } running = false; set({ bd: '', bdShow: false, bdItems: [], bdChit: null, bdSub: '' }); }
+
+/** the HORN button (left side, during the ride / drive): honk and flash the lamps */
+export function honk() { const bike = get().bdBike; try { playHorn(bike ? 'bike' : 'car'); } catch { /* */ } honkFlash(); }

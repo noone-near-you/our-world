@@ -6,6 +6,7 @@ import { CINE, BD, BDFX, HEADW } from './anchors';
 import { kfc, pathAt, angDamp, type Row } from './hpRefTime';
 import { PI, cl, sst, mix, ramp, BdEnv, fireText } from './bdayKit';
 import { MountainWorld, Car, Vehicle, House, Meadow, Hall, LoopMountain, VEH, LOOP_LEN, loopAt, CAR, seatPos, carPoint, roadAt, PAL, meadowH, stairY } from './bdayJourney';
+import { LavenderWorld, CliffWorld, VillageWorld, WisteriaWorld, R_LAV, R_CLF, R_VIL, R_WIS, type Route } from './bdayRoute';
 import { tickFx, fxStopAll, tickSky, SKYS, tickKSky, KS, RIDE, RIDE_LEN, rideReset } from './bdayFx';
 import { NightCelebration, LotusLake, TulipDawn, HogwartsOwl, AngelSky, SunnyLake, GlowSea, AuroraSnow, BalloonSky, GlowForest, CloudKingdom, SakuraFinale, PERCH, BRANCH } from './bdayWorlds';
 
@@ -127,6 +128,48 @@ function driveItems(kind: string, dt: number) {
 /* ---------- the scenes ---------- */
 const FAR = 2600;
 let hallClose = 0;
+/* ---------- the long road: four more places (lavender valley · cliff road · fairy-light village · wisteria tunnel) ----------
+ * Each place is its own little world with its own road. The same car / bike drives it, whichever she is on right now (she can swap at any moment). */
+const q3 = new THREE.Vector3(), q4 = new THREE.Vector3();
+let aheadA: THREE.Vector3 | null = null, lastShot = '';
+function placeRoute(R: Route, dt: number, v: number, lightOn = 1) {
+  R.at(BDS.drive.s, v1, tn); CAR.pos.copy(v1);
+  const yaw = Math.atan2(tn.x, tn.z); CAR.yaw = CINE.t < 0.1 ? yaw : angDamp(CAR.yaw, yaw, 8, dt);
+  CAR.pitch = -Math.asin(cl(tn.y, -1, 1)) * 0.9; CAR.roll = Math.sin(CINE.t * 1.7) * 0.006 * (v / 10); CAR.spin += (v * dt) / (VEH.bike ? 0.43 : 0.45); CAR.steer = 0; CAR.lights = lightOn;
+}
+/** one camera angle on the vehicle (returns the field of view) — the bike and the car each get their own framing */
+function shotAt(id: string, t: number, R: Route, pos: THREE.Vector3, lk: THREE.Vector3): number {
+  const bike = VEH.bike, sway = Math.sin(t * 0.7);
+  switch (id) {
+    case 'cockpit': if (bike) { carPoint(-1.5, 1.2, 2.6, pos); carPoint(0, 1.15, -0.1, lk); return 42; } carPoint(0, 1.95 + sway * 0.02, -1.05, pos); carPoint(0, 1.55, 7, lk); return 54;
+    case 'chase': if (bike) { carPoint(0.5, 2.1, -5.0, pos); carPoint(0, 1.4, 6, lk); return 54; } carPoint(0, 3.0, -8.8, pos); carPoint(0, 1.6, 7, lk); return 54;
+    case 'chaseWide': if (bike) { carPoint(3.4, 2.4, -6.2, pos); carPoint(-0.5, 1.3, 6, lk); return 54; } carPoint(4.4, 3.0, -9.5, pos); carPoint(-0.6, 1.6, 7, lk); return 54;
+    case 'chaseHigh': if (bike) { carPoint(0.6, 3.4, -7.4, pos); carPoint(0, 1.2, 8, lk); return 56; } carPoint(0, 4.6, -11.5, pos); carPoint(0, 1.6, 9, lk); return 56;
+    case 'chaseLow': if (bike) { carPoint(1.3, 1.2, -4.6, pos); carPoint(0, 1.5, 7, lk); return 56; } carPoint(1.6, 1.7, -7.2, pos); carPoint(0, 2.0, 8, lk); return 58;
+    case 'front': carPoint(bike ? 1.7 : 2.3, bike ? 1.1 : 1.4, bike ? 3.6 : 5.0, pos); carPoint(0, bike ? 1.15 : 1.25, 0.1, lk); return 44;
+    case 'side': case 'sideL': { rightOf(CAR.yaw, q3); fwdOf(CAR.yaw, q4); const sg = id === 'side' ? 1 : -1, k = Math.sin(t * 0.4) * 3; pos.set(CAR.pos.x + q3.x * 8 * sg + q4.x * (-2 + k), CAR.pos.y + 1.7, CAR.pos.z + q3.z * 8 * sg + q4.z * (-2 + k)); lk.set(CAR.pos.x, CAR.pos.y + 1.2, CAR.pos.z); return 34; }
+    case 'high': carPoint(-3, 15, -17, pos); carPoint(0, 1, 9, lk); return 42;
+    case 'low': carPoint(2.1, 0.5, 5.2 - Math.sin(t * 0.5) * 1.2, pos); carPoint(0, 1.0, 0, lk); return 50;
+    default: { if (!aheadA) { R.at(BDS.drive.s + 34, q3, q4); aheadA = new THREE.Vector3(q3.x + q4.z * 4.8, q3.y + 1.1, q3.z - q4.x * 4.8); } pos.copy(aheadA); lk.set(CAR.pos.x, CAR.pos.y + 1.1, CAR.pos.z); return 40; }
+  }
+}
+/** drives the vehicle along a road and cuts between the camera angles of `plan` ([seconds, angle] pairs, ~1.2 s smooth blends) */
+const ROUTE_NONE = null as unknown as Route;
+let stageR: Route | null = null, stageT = 1e9, driveT = 1e9;
+function stage(R: Route, plan: [number, string][], t: number, dt: number) {
+  const D0 = BDS.drive, fresh = R !== stageR || t < stageT; stageR = R; stageT = t;   // a slow first frame must never leave the car at the previous road's distance
+  if (fresh) { D0.s = 14; D0.v = 9; D0.anchor = null; aheadA = null; lastShot = ''; }
+  D0.v = Math.min(10.5, D0.v + 1.0 * dt); const s0 = D0.s; D0.s = Math.min(R.len - 10, D0.s + D0.v * dt); placeRoute(R, dt, (D0.s - s0) / Math.max(dt, 1e-4));
+  const sway = Math.sin(t * 0.7), happy = Math.sin(t * 0.25) > 0.2 ? HAPPY : undefined;
+  seated({ ...(happy ?? {}), hy: sway * 0.25 });
+  let k = 0; for (let i = 0; i < plan.length; i++) if (t >= plan[i][0]) k = i;
+  const id = plan[k][1], next = plan[k + 1], nextAt = next ? next[0] : 1e9;
+  if (lastShot === 'ahead' && id !== 'ahead') aheadA = null; lastShot = id;
+  let fov = shotAt(id, t, R, c1, l1);
+  if (next && nextAt - t < 3) { const u = sst(1 - (nextAt - t) / 3), f2 = shotAt(next[1], t, R, c2, l2); c1.lerp(c2, u); l1.lerp(l2, u); fov = mix(fov, f2, u); }
+  cam(c1.x, c1.y, c1.z, l1.x, l1.y, l1.z, fov);
+}
+
 const SC: Record<string, (t: number, dt: number) => void> = {
   /* 1 · outside their house: they walk to the car and drive off */
   house(t, dt) {
@@ -143,20 +186,15 @@ const SC: Record<string, (t: number, dt: number) => void> = {
   },
   /* 2 · the long drive through the mountains: inside, outside, and the great zoom-out */
   drive(t, dt) {
-    const D0 = BDS.drive; if (t < 0.05) { D0.s = 60; D0.v = 9; D0.anchor = null; }
-    D0.v = Math.min(11.5, D0.v + 0.8 * dt); D0.s += D0.v * dt; placeCar(dt, D0.v);
+    const D0 = BDS.drive; if (t < 0.05 || t < driveT) { D0.s = 60; D0.v = 9; D0.anchor = null; } driveT = t; stageR = null;
+    D0.v = Math.min(10, D0.v + 0.8 * dt); D0.s += D0.v * dt; placeCar(dt, D0.v);
     const sway = Math.sin(t * 0.7), happy = (t > 9 && t < 20) || t > 38 ? HAPPY : undefined;
     seated({ ...(happy ?? {}), hy: sway * 0.25 });
-    if (VEH.bike && t < 49 && (t < 18 || t >= 38)) {   // the bike: a chase cam behind them, a close one ahead of the bars
-      if (t < 9) { carPoint(0.9 + sway * 0.2, 1.8, -3.6, v1); carPoint(0, 1.2, 2.5, v2); cam(v1.x, v1.y, v1.z, v2.x, v2.y, v2.z, 52); }
-      else if (t < 18) { carPoint(1.7, 1.1, 3.3, v1); carPoint(0, 1.15, 0.0, v2); cam(v1.x, v1.y, v1.z, v2.x, v2.y, v2.z, 44); }
-      else { carPoint(-1.5, 1.2, 2.6, v1); carPoint(0, 1.15, -0.1, v2); cam(v1.x, v1.y, v1.z, v2.x, v2.y, v2.z, 42); }
+    if (t < 49) {   // a slow, steady third-person camera behind the vehicle (like GTA) that drifts between a few gentle framings so the scenery stays in view
+      const id = t < 14 ? 'chase' : t < 26 ? 'chaseWide' : t < 38 ? 'chaseHigh' : 'chase', nx = t < 14 ? 'chaseWide' : t < 26 ? 'chaseHigh' : t < 38 ? 'chase' : 'chase', na = t < 14 ? 14 : t < 26 ? 26 : t < 38 ? 38 : 1e9;
+      let f = shotAt(id, t, ROUTE_NONE, c1, l1); if (na - t < 3) { const u = sst(1 - (na - t) / 3), f2 = shotAt(nx, t, ROUTE_NONE, c2, l2); c1.lerp(c2, u); l1.lerp(l2, u); f = mix(f, f2, u); }
+      cam(c1.x, c1.y, c1.z, l1.x, l1.y, l1.z, f);
     }
-    else if (t < 9) { carPoint(0, 1.95 + sway * 0.02, -1.05, v1); carPoint(0, 1.55, 7, v2); cam(v1.x, v1.y, v1.z, v2.x, v2.y, v2.z, 54); }
-    else if (t < 18) { carPoint(0.1, 1.9, 2.5, v1); carPoint(0, 1.5, 0.1, v2); cam(v1.x, v1.y, v1.z, v2.x, v2.y, v2.z, 46); }
-    else if (t < 26) { if (!D0.anchor) { roadAt(D0.s + 38, v1, tn); D0.anchor = new THREE.Vector3(v1.x + tn.z * 4.5, v1.y + 1.0, v1.z - tn.x * 4.5); } carPoint(0, 1.1, 0, v2); cam(D0.anchor.x, D0.anchor.y, D0.anchor.z, v2.x, v2.y, v2.z, 40); }
-    else if (t < 38) { D0.anchor = null; rightOf(CAR.yaw, v1); fwdOf(CAR.yaw, v3); const k = Math.sin((t - 26) * 0.4) * 3; cam(CAR.pos.x + v1.x * 8 + v3.x * (-2 + k), CAR.pos.y + 1.7, CAR.pos.z + v1.z * 8 + v3.z * (-2 + k), CAR.pos.x, CAR.pos.y + 1.2, CAR.pos.z, 34); }
-    else if (t < 49) { carPoint(1.75, 1.65, 2.3, v1); carPoint(0.1, 1.65, 0.2, v2); cam(v1.x, v1.y, v1.z, v2.x, v2.y, v2.z, 42); }
     else {   // THE ZOOM-OUT: pull back and up until the whole mountain valley, the winding road and the sunset fill the frame
       const u = cl((t - 49) / 27), e = sst(u) * (0.35 + 0.65 * u); carPoint(-2.6, 2.2, -4.2, v1);
       const ox = mix(-4, 150, e), oy = mix(3, 260, e), oz = mix(-9, 190, e);
@@ -164,12 +202,30 @@ const SC: Record<string, (t: number, dt: number) => void> = {
     }
     look('#f2b27c', '#ffe0b8', 2.2, 380, FAR); lights(['#ffcf90', [CINE.cam.pos.x + 30, CINE.cam.pos.y + 70, CINE.cam.pos.z - 40], 700], ['#ffe8c8', [CAR.pos.x, CAR.pos.y + 20, CAR.pos.z + 10], 240]);
   },
+  /* 3 · the long road to the palace — four more places (each ~36 s) */
+  lavender(t, dt) {
+    stage(R_LAV, [[0, 'chase'], [12, 'chaseWide'], [24, 'chaseHigh'], [31, 'chase']], t, dt);
+    look('#f2b680', '#fff0d8', 2.3, 260, FAR); lights(['#ffcf90', [CINE.cam.pos.x + 40, 60, CINE.cam.pos.z - 60], 700], ['#ffd0e8', [CAR.pos.x, CAR.pos.y + 6, CAR.pos.z], 160]);
+  },
+  cliff(t, dt) {
+    stage(R_CLF, [[0, 'chase'], [12, 'chaseHigh'], [24, 'chaseWide'], [31, 'chase']], t, dt);
+    look('#0b1438', '#8aa4e0', 1.7, 140, FAR); lights(['#a8bcff', [CINE.cam.pos.x - 60, 80, CINE.cam.pos.z - 80], 520], ['#ffcf90', [CAR.pos.x, CAR.pos.y + 4, CAR.pos.z + 2], 120]);
+  },
+  village(t, dt) {
+    stage(R_VIL, [[0, 'chase'], [12, 'chaseLow'], [24, 'chaseWide'], [31, 'chase']], t, dt);
+    look('#0a1030', '#ffd9a8', 1.6, 110, FAR); lights(['#ffcf90', [CAR.pos.x, CAR.pos.y + 8, CAR.pos.z], 260], ['#ffd9f0', [CAR.pos.x + 3, CAR.pos.y + 4, CAR.pos.z - 6], 140]);
+  },
+  wisteria(t, dt) {
+    BDFX.petals = 0.85;
+    stage(R_WIS, [[0, 'chase'], [12, 'chaseLow'], [24, 'chaseHigh'], [31, 'chase']], t, dt);
+    look('#ffd8d0', '#e6d0ff', 2.1, 70, 1100); lights(['#ffe8c0', [CAR.pos.x, CAR.pos.y + 5, CAR.pos.z - 10], 240], ['#ffd0f0', [CAR.pos.x, CAR.pos.y + 3, CAR.pos.z + 4], 120]);
+  },
   /* 2b · (bike only) the great rounded ride: the road spirals right round a mountain while we circle it from the heights, then come in close */
   loop(t, dt) {
     const V = 19, s = Math.min(LOOP_LEN - 6, 8 + V * t);
     loopAt(s, v1, tn); CAR.pos.copy(v1); const yaw = Math.atan2(tn.x, tn.z); CAR.pitch = -Math.asin(cl(tn.y, -1, 1)) * 0.9;
     loopAt(Math.min(LOOP_LEN, s + 4), v3, tn); const yaw2 = Math.atan2(tn.x, tn.z), dyaw = Math.atan2(Math.sin(yaw2 - yaw), Math.cos(yaw2 - yaw)) / 4;
-    CAR.yaw = yaw; CAR.roll += (-Math.atan((V * V * dyaw) / 9.8) * 0.55 - CAR.roll) * (1 - Math.exp(-4 * dt)); CAR.spin += (V * dt) / 0.43; CAR.steer = 0; CAR.lights = 1;
+    CAR.yaw = yaw; CAR.roll += (-Math.atan((V * V * dyaw) / 9.8) * (VEH.bike ? 0.55 : 0.1) - CAR.roll) * (1 - Math.exp(-4 * dt)); CAR.spin += (V * dt) / 0.43; CAR.steer = 0; CAR.lights = 1;
     seated(HAPPY);
     const sw = Math.sin(t * 0.9);
     // 1) chase cam behind and to the side  2) the orbit: high above, circling the mountain with them  3) close in front of the bars
@@ -359,6 +415,10 @@ export function BdayScenes({ scene, birdColor }: { scene: string; birdColor: str
     case 'house': return <><MountainWorld /><group position={[-14, 0, -10]} rotation={[0, PI / 2, 0]}><House /></group><Vehicle /></>;
     case 'drive': return <><MountainWorld /><Vehicle /></>;
     case 'loop': return <><LoopMountain /><Vehicle /></>;
+    case 'lavender': return <><LavenderWorld /><Vehicle /></>;
+    case 'cliff': return <><CliffWorld /><Vehicle /></>;
+    case 'village': return <><VillageWorld /><Vehicle /></>;
+    case 'wisteria': return <><WisteriaWorld /><Vehicle /></>;
     case 'meadow': return <><Meadow /><Vehicle /></>;
     case 'hall': return <Hall />;
     case 'sakura': return <SakuraFinale />;

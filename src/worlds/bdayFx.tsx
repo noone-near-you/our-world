@@ -435,31 +435,45 @@ export function Snowflakes({ fx = 'snow', n = 900, ambient = 0 }: { fx?: string;
   return <instancedMesh ref={ref} args={[undefined, undefined, n]} frustumCulled={false}><planeGeometry args={[1, 1]} /><meshBasicMaterial map={tex} transparent opacity={0.95} depthWrite={false} toneMapped={false} /></instancedMesh>;
 }
 export function FallingStars({ fx = 'stars', n = 44 }: { fx?: string; n?: number }) {
-  const head = useRef<THREE.InstancedMesh>(null!), tail = useRef<THREE.InstancedMesh>(null!), O = useMemo(() => ({ d: new THREE.Object3D(), f: new THREE.Vector3(), r: new THREE.Vector3(), q: new THREE.Quaternion(), qz: new THREE.Quaternion(), z: new THREE.Vector3(0, 0, 1) }), []);
-  const S = useMemo(() => Array.from({ length: n }, () => ({ P: rnd(3.2, 6.5), ph: Math.random(), rank: Math.random() })), [n]);
-  const hT = useMemo(() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d')!; x.translate(64, 64); const g = x.createRadialGradient(0, 0, 0, 0, 0, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.18, 'rgba(255,245,200,.85)'); g.addColorStop(0.5, 'rgba(255,220,150,.25)'); g.addColorStop(1, 'rgba(255,220,150,0)'); x.fillStyle = g; x.fillRect(-64, -64, 128, 128);
-    x.fillStyle = '#fff'; for (let i = 0; i < 4; i++) { x.save(); x.rotate(i * PI / 2); x.beginPath(); x.moveTo(-5, 0); x.lineTo(0, -62); x.lineTo(5, 0); x.closePath(); x.fill(); x.restore(); } const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; }, []);
-  const tT = useMemo(() => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 32; const x = cv.getContext('2d')!, g = x.createLinearGradient(0, 0, 256, 0); g.addColorStop(0, 'rgba(255,230,160,0)'); g.addColorStop(0.7, 'rgba(255,236,180,.5)'); g.addColorStop(1, 'rgba(255,255,255,1)'); x.fillStyle = g; x.beginPath(); x.moveTo(0, 16); x.lineTo(256, 2); x.lineTo(256, 30); x.closePath(); x.fill(); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; }, []);
+  const ND = 8, head = useRef<THREE.InstancedMesh>(null!), tail = useRef<THREE.InstancedMesh>(null!), dust = useRef<THREE.InstancedMesh>(null!), O = useMemo(() => ({ d: new THREE.Object3D(), f: new THREE.Vector3(), r: new THREE.Vector3(), q: new THREE.Quaternion(), qz: new THREE.Quaternion(), z: new THREE.Vector3(0, 0, 1) }), []);
+  const S = useMemo(() => Array.from({ length: n }, () => ({ P: rnd(3.4, 6.8), ph: Math.random(), rank: Math.random() })), [n]);
+  const hT = useMemo(() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d')!; x.translate(64, 64); const g = x.createRadialGradient(0, 0, 0, 0, 0, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.14, 'rgba(255,248,215,.95)'); g.addColorStop(0.4, 'rgba(255,215,160,.32)'); g.addColorStop(1, 'rgba(255,200,150,0)'); x.fillStyle = g; x.fillRect(-64, -64, 128, 128);
+    x.fillStyle = '#fff'; for (let i = 0; i < 4; i++) { x.save(); x.rotate(i * PI / 2); x.beginPath(); x.moveTo(-4, 0); x.quadraticCurveTo(-1, -14, 0, -62); x.quadraticCurveTo(1, -14, 4, 0); x.closePath(); x.fill(); x.restore(); }
+    x.globalAlpha = 0.6; for (let i = 0; i < 4; i++) { x.save(); x.rotate(i * PI / 2 + PI / 4); x.beginPath(); x.moveTo(-2.5, 0); x.lineTo(0, -34); x.lineTo(2.5, 0); x.closePath(); x.fill(); x.restore(); } const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; }, []);
+  /* a long comet tail: a wide soft glow with a thin bright core that tapers to nothing, tinted white → gold → rose → blue */
+  const tT = useMemo(() => { const cv = document.createElement('canvas'); cv.width = 512; cv.height = 64; const x = cv.getContext('2d')!;
+    for (const [hh, a0, col] of [[30, 0.22, '255,170,225'], [14, 0.4, '255,215,170'], [4, 1, '255,255,255']] as [number, number, string][]) {
+      const g = x.createLinearGradient(0, 0, 512, 0); g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(0.5, `rgba(${col},${a0 * 0.35})`); g.addColorStop(0.93, `rgba(${col},${a0})`); g.addColorStop(1, `rgba(${col},${a0})`);
+      x.fillStyle = g; x.beginPath(); x.moveTo(0, 32); x.quadraticCurveTo(300, 32 - hh * 0.55, 512, 32 - hh); x.lineTo(512, 32 + hh); x.quadraticCurveTo(300, 32 + hh * 0.55, 0, 32); x.closePath(); x.fill(); }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; }, []);
+  const dT = useMemo(() => radialTex('rgba(255,244,215,1)'), []);
   const tailG = useMemo(() => { const g = new THREE.PlaneGeometry(1, 1); g.translate(-0.5, 0, 0); return g; }, []);
-  useEffect(() => { const c = new THREE.Color(); S.forEach((_, i) => { c.set(pickOf(['#fff3b0', '#ffe27a', '#cfe6ff', '#ffffff', '#ffd0f0'])); head.current.setColorAt(i, c); tail.current.setColorAt(i, c); }); [head, tail].forEach(r => { if (r.current.instanceColor) r.current.instanceColor.needsUpdate = true; }); }, [S]);
+  useEffect(() => { const c = new THREE.Color(); S.forEach((_, i) => { c.set(pickOf(['#fff3b0', '#ffe9a0', '#d4e8ff', '#ffffff', '#ffd0ec', '#ffd8b0'])); head.current.setColorAt(i, c); tail.current.setColorAt(i, c); for (let j = 0; j < ND; j++) dust.current.setColorAt(i * ND + j, c); }); [head, tail, dust].forEach(r => { if (r.current.instanceColor) r.current.instanceColor.needsUpdate = true; }); }, [S]);
   useFrame(({ clock, camera }) => {
     if (!head.current) return; const T = clock.elapsedTime, k = BDFX[fx] ?? 0, { d, f, r, q, qz, z } = O, cam = CINE.cam; f.set(cam.look.x - cam.pos.x, 0, cam.look.z - cam.pos.z); f.length() < 0.001 ? f.set(0, 0, -1) : f.normalize(); r.set(-f.z, 0, f.x);
+    const off = (m: THREE.InstancedMesh, i: number) => { d.scale.setScalar(0.0001); d.position.set(0, -999, 0); d.quaternion.identity(); d.updateMatrix(); m.setMatrixAt(i, d.matrix); };
     S.forEach((s, i) => {
-      const cyc = Math.floor(T / s.P + s.ph), ph = (((T / s.P + s.ph) % 1) + 1) % 1, u = ph * s.P / 1.9, on = k > 0.02 && i / n < k && u < 1;
-      if (!on) { d.scale.setScalar(0.0001); d.position.set(0, -999, 0); d.quaternion.identity(); d.updateMatrix(); head.current.setMatrixAt(i, d.matrix); tail.current.setMatrixAt(i, d.matrix); return; }
+      const cyc = Math.floor(T / s.P + s.ph), ph = (((T / s.P + s.ph) % 1) + 1) % 1, u = ph * s.P / 2.7, on = k > 0.02 && i / n < k && u < 1;
+      if (!on) { off(head.current, i); off(tail.current, i); for (let j = 0; j < ND; j++) off(dust.current, i * ND + j); return; }
       const h1 = (Math.sin((cyc + 1) * 12.9898 + i * 78.233) * 43758.5453) % 1, h2 = (Math.sin((cyc + 3) * 39.346 + i * 11.135) * 24634.6345) % 1, h3 = (Math.sin((cyc + 7) * 7.77 + i * 3.1) * 9301.17) % 1, A = (v: number) => Math.abs(v);
-      const fd = 9 + A(h1) * 34, lat0 = (A(h2) - 0.5) * 1.3 * fd, top = cam.pos.y + fd * (0.1 + A(h3) * 0.26), dirx = (A(h2) > 0.5 ? 1 : -1) * 0.38, ang = Math.atan2(-1, dirx), run = fd * 0.5, e = u * u * 0.5 + u * 0.5;
-      const lat = lat0 + dirx * run * e, y = top - run * e;
-      const fade = Math.sin(Math.PI * Math.min(1, u)), size = 0.18 + fd * 0.026;
-      d.position.set(cam.pos.x + f.x * fd + r.x * lat, y, cam.pos.z + f.z * fd + r.z * lat);
-      q.copy(camera.quaternion); d.quaternion.copy(q); d.scale.setScalar(size * fade * (0.85 + 0.15 * Math.sin(T * 16 + i))); d.updateMatrix(); head.current.setMatrixAt(i, d.matrix);
-      qz.setFromAxisAngle(z, ang); q.multiply(qz); d.quaternion.copy(q); d.scale.set(size * 6.5 * fade, size * 1.1 * fade, 1); d.updateMatrix(); tail.current.setMatrixAt(i, d.matrix);
+      const fd = 9 + A(h1) * 34, lat0 = (A(h2) - 0.5) * 1.3 * fd, top = cam.pos.y + fd * (0.1 + A(h3) * 0.26), dirx = (A(h2) > 0.5 ? 1 : -1) * 0.38, ang = Math.atan2(-1, dirx), run = fd * 0.5;
+      const at = (uu: number) => { const e = uu * uu * 0.5 + uu * 0.5; return [cam.pos.x + f.x * fd + r.x * (lat0 + dirx * run * e), top - run * e, cam.pos.z + f.z * fd + r.z * (lat0 + dirx * run * e)] as const; };
+      const fade = Math.sin(Math.PI * Math.min(1, u)), size = 0.2 + fd * 0.03, p = at(u);
+      d.position.set(p[0], p[1], p[2]); q.copy(camera.quaternion); qz.setFromAxisAngle(z, T * 1.6 + i); q.multiply(qz); d.quaternion.copy(q); d.scale.setScalar(size * 1.15 * fade * (0.85 + 0.15 * Math.sin(T * 16 + i))); d.updateMatrix(); head.current.setMatrixAt(i, d.matrix);
+      q.copy(camera.quaternion); qz.setFromAxisAngle(z, ang); q.multiply(qz); d.quaternion.copy(q); d.scale.set(size * 11 * fade, size * 1.1 * fade, 1); d.updateMatrix(); tail.current.setMatrixAt(i, d.matrix);
+      for (let j = 0; j < ND; j++) {   // glitter that is shed along the path and fades behind it
+        const uj = u - 0.03 * (j + 1) - 0.012 * Math.sin(i * 5 + j * 3); const id = i * ND + j;
+        if (uj <= 0) { off(dust.current, id); continue; }
+        const pj = at(uj), fj = Math.sin(Math.PI * Math.min(1, uj)) * (1 - j / ND), wob = Math.sin(T * 9 + id * 2.3);
+        d.position.set(pj[0] + wob * size * 0.35, pj[1] + Math.cos(T * 7 + id) * size * 0.35 - j * size * 0.12 * u, pj[2]); q.copy(camera.quaternion); d.quaternion.copy(q); d.scale.setScalar(size * (0.2 + 0.32 * fj) * (0.5 + 0.5 * Math.abs(wob)) * fade); d.updateMatrix(); dust.current.setMatrixAt(id, d.matrix);
+      }
     });
-    head.current.instanceMatrix.needsUpdate = true; tail.current.instanceMatrix.needsUpdate = true;
+    head.current.instanceMatrix.needsUpdate = true; tail.current.instanceMatrix.needsUpdate = true; dust.current.instanceMatrix.needsUpdate = true;
   });
   const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false } as const;
   return (<>
     <instancedMesh ref={tail} args={[tailG, undefined, n]} frustumCulled={false}><meshBasicMaterial map={tT} {...add} /></instancedMesh>
+    <instancedMesh ref={dust} args={[undefined, undefined, n * ND]} frustumCulled={false}><planeGeometry args={[1, 1]} /><meshBasicMaterial map={dT} {...add} /></instancedMesh>
     <instancedMesh ref={head} args={[undefined, undefined, n]} frustumCulled={false}><planeGeometry args={[1, 1]} /><meshBasicMaterial map={hT} {...add} /></instancedMesh>
   </>);
 }

@@ -8,7 +8,7 @@ import { resetProg, saveProg } from '../story/reasons';
 import { skipHpCinema } from '../story/hpCinema';
 import type { Act } from '../story/script';
 import { unlockAudio, blip, sfx } from '../audio/audio';
-import { setMusicMuted, chooseSong, isMusicMuted, playSoftMusic, getSongsFor, getSongName, stopMusic } from '../audio/music';
+import { setMusicMuted, chooseSong, isMusicMuted, playSoftMusic, startBedroomTheme, warmBirthdayStart, getSongsFor, getSongName, stopMusic } from '../audio/music';
 import { startAmbientIfNeeded, setAmbientWorld, setShowerWater } from '../audio/ambient';
 import { anch } from '../worlds/anchors';
 import { freezeAll, unfreezeAll, realSetTimeout, realClearTimeout } from '../freeze';
@@ -148,10 +148,25 @@ function His() {
     // clamp on screen only — do not chase other UI
     cx = Math.max(pad + w / 2, Math.min(W - pad - w / 2, cx));
     cy = Math.max(pad + hgt + 4, Math.min(H - pad - 20, cy));
+    let tail = 0;
+    if (document.body.classList.contains('bday-r10')) {
+      // CLOUD KINGDOM only: his bubble is smaller (see styles.css) and is moved off her answers if they would overlap
+      const her = document.querySelector('.bub.her') as HTMLElement | null;
+      if (her) {
+        const R = her.getBoundingClientRect(), g = 8, hit = () => cx + w / 2 + g > R.left && cx - w / 2 - g < R.right && cy + g > R.top && cy - hgt - g < R.bottom;
+        if (hit()) {
+          const left = R.left - g - w / 2;                                  // 1 · slide it to the left of her answers
+          if (left >= pad + w / 2) cx = left;
+          else { cy = R.top - g; cx = Math.max(pad + w / 2, Math.min(W - pad - w / 2, cx)); }   // 2 · no room at the side: lift it above them
+          cy = Math.max(pad + hgt + 4, cy);
+        }
+      }
+      tail = Math.max(-w / 2 + 16, Math.min(w / 2 - 16, smooth.current.x - cx));   // the little tail keeps pointing at his head
+    }
     el.style.left = `${cx}px`;
     el.style.top = `${cy}px`;
-    el.style.maxWidth = `${Math.min(280, W * 0.38)}px`;
-    el.style.setProperty('--tx', '0px');
+    el.style.maxWidth = `${document.body.classList.contains('bday-r10') ? Math.min(210, W * 0.3) : Math.min(280, W * 0.38)}px`;
+    el.style.setProperty('--tx', `${tail}px`);
     el.style.visibility = smooth.current.ready ? 'visible' : 'hidden';
   }), [line, n]);
   if (!line) return null;
@@ -321,6 +336,7 @@ const BallIcon = () => <svg {...svgp}><circle cx="12" cy="12" r="9" /><path d="M
 const RainIcon = () => <svg {...svgp}><path d="M7 15a4 4 0 0 1 .6-7.9A5 5 0 0 1 17 8.5 3.5 3.5 0 0 1 17 15H7Z M8 18l-1 2.5 M12 18l-1 2.5 M16 18l-1 2.5" /></svg>;
 const LookIcon = () => <svg {...svgp}><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" /></svg>;
 const DiscoIcon = () => <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 2v3 M12 5a7 7 0 1 0 0 14a7 7 0 0 0 0-14Z M5 12h14 M7 7.5c3 1.6 7 1.6 10 0 M7 16.5c3-1.6 7-1.6 10 0 M12 5c-2.2 2.2-2.2 11.8 0 14 M12 5c2.2 2.2 2.2 11.8 0 14" /></svg>;
+const RideIcon = () => <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 15.5v-3l2-4.5h14l2 4.5v3z" fill="currentColor" fillOpacity=".18" /><path d="M3 12.5h18M7 15.5v2M17 15.5v2" /><circle cx="7.5" cy="15" r=".6" /><circle cx="16.5" cy="15" r=".6" /></svg>;
 const FlowersIcon = () => <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="1.6" /><path d="M12 7.4c-1-2.6 1-3.4 0-5 M12 7.4c1-2.6-1-3.4 0-5 M10.4 9c-2.6-1-3.4 1-5 0 M13.6 9c2.6-1 3.4 1 5 0 M10.9 10.3c-1.5 2.2-3.3 1.2-4.4 2.6 M13.1 10.3c1.5 2.2 3.3 1.2 4.4 2.6 M5 17l.01 0 M19 16l.01 0 M9 20l.01 0 M15 21l.01 0 M12 17l.01 0" /></svg>;
 const LampIcon = () => <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8.5 3h7l3 8h-13l3-8Z M12 11v7 M8 21h8 M9.5 18h5" /></svg>;
 
@@ -408,7 +424,7 @@ function useTapDelay(ms: number, active: boolean) {
 
 function EarphoneThenBrightness() {
   const land = useLandscape();
-  const ready = useTapDelay(3000, land);
+  const ready = useTapDelay(1000, land);
   useEffect(() => {
     if(!land) return;
     const t = setTimeout(() => set({ intro: 'brightness' }), 5000);
@@ -437,7 +453,7 @@ return (
 
 function BrightnessAuto() {
   const land = useLandscape();
-  const ready = useTapDelay(3000, land);
+  const ready = useTapDelay(1000, land);
   useEffect(() => {
     if(!land) return;
     const t = setTimeout(() => set({ intro: 'gate' }), 5000);
@@ -515,6 +531,8 @@ function Intro() {
           set({ soundOn: true, intro: 'security' });
           blip(440);
           setAmbientWorld('bedroom'); startAmbientIfNeeded();   // inside the tap: starts at once
+          startBedroomTheme(true);   // the bedroom theme (bedroom.mp3) from the very first tap
+          warmBirthdayStart();       // …and the next themes are fetched into memory while the intro screens show
         }}>Tap to begin</button>
         <button className="ghost" onClick={() => {
           set({ soundOn: false, intro: 'security' });
@@ -555,32 +573,42 @@ function Intro() {
   return null;
 }
 
-/** the secret questions: edit src/secretQuestions.ts  (a .env with VITE_SEC_Q1/A1… replaces them) */
-const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, '').replace(/\s+/g, ' ').trim();
+/** the secret questions (numeric answers, entered on the on-screen number pad): edit src/secretQuestions.ts  (a .env with VITE_SEC_Q1/A1… replaces them) */
+const digits = (t: string) => t.replace(/\D+/g, '');
 function secrets(): { q: string; a: string[] }[] {
   const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env, fromEnv: { q: string; a: string[] }[] = [];
-  for (const n of [1, 2, 3, 4, 5]) { const q = env[`VITE_SEC_Q${n}`], a = env[`VITE_SEC_A${n}`]; if (q && a) fromEnv.push({ q, a: a.split('|').map(norm).filter(Boolean) }); }
+  for (let n = 1; n <= 60; n++) { const q = env[`VITE_SEC_Q${n}`], a = env[`VITE_SEC_A${n}`]; if (q && a) fromEnv.push({ q, a: a.split('|').map(digits).filter(Boolean) }); }
   if (fromEnv.length) return fromEnv;
-  return SECRET_QUESTIONS.filter(x => x.q && x.a.length).map(x => ({ q: x.q, a: x.a.map(norm).filter(Boolean) }));
+  return SECRET_QUESTIONS.map(x => ({ q: x.q, a: [...new Set(x.a.map(digits).filter(Boolean))] })).filter(x => x.q && x.a.length);
 }
 function SecurityGate() {
-  const qs = useRef(secrets()).current, [i, setI] = useState(0), [val, setVal] = useState(''), [bad, setBad] = useState(false), [ok, setOk] = useState(false), inp = useRef<HTMLInputElement>(null);
+  const qs = useRef(secrets()).current, [i, setI] = useState(0), [val, setVal] = useState(''), [bad, setBad] = useState(false), [ok, setOk] = useState(false);
   useEffect(() => { if (!qs.length) set({ intro: 'welcome' }); }, [qs.length]);
-  useEffect(() => { if (!ok) inp.current?.focus(); }, [i, bad, ok]);
-  if (!qs.length) return null;
   const submit = () => {
-    if (!val.trim() || ok) return;
-    if (qs[i].a.includes(norm(val))) { blip(560); setVal(''); setBad(false); if (i + 1 >= qs.length) { setOk(true); blip(700); setTimeout(() => blip(880), 160); setTimeout(() => set({ intro: 'welcome' }), 2300); } else setI(i + 1); }
+    if (!val || ok) return;
+    if (qs[i].a.includes(val)) { blip(560); setVal(''); setBad(false); if (i + 1 >= qs.length) { setOk(true); blip(700); setTimeout(() => blip(880), 160); setTimeout(() => set({ intro: 'welcome' }), 2300); } else setI(i + 1); }
     else { blip(200); setBad(true); setVal(''); setI(0); }
   };
+  const press = (k: string) => { if (ok) return; blip(480); setBad(false); setVal(v => k === 'del' ? v.slice(0, -1) : k === 'clr' ? '' : v.length < 24 ? v + k : v); };
+  const subRef = useRef(submit); subRef.current = submit;
+  useEffect(() => {   // a real keyboard works too (PC)
+    const h = (e: KeyboardEvent) => { if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del'); else if (e.key === 'Enter') subRef.current(); };
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
+  });
+  if (!qs.length) return null;
   return (
     <div className="gate intro-gate security">
-      {ok ? <div className="sec-unlocked"><div className="sec-heart">♥</div><p className="eyebrow">Unlocked… ♥</p></div> : <>
-        <p className="eyebrow">{bad ? 'Not allowed… this world is only for one person. Try again.' : `A little secret · ${i + 1} of ${qs.length}`}</p>
-        <p className="sec-q">{qs[i].q}</p>
-        <input ref={inp} className={`sec-in${bad ? ' shake' : ''}`} value={val} onChange={e => { setVal(e.target.value); setBad(false); }} onKeyDown={e => { if (e.key === 'Enter') submit(); }} autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="your answer" />
-        <button onClick={submit}>Unlock</button>
-      </>}
+      {ok ? <div className="sec-unlocked"><div className="sec-heart">♥</div><p className="eyebrow">Unlocked… ♥</p></div> : <div className="sec-grid">
+        <div className="sec-left">
+          <p className="eyebrow">{bad ? 'Not allowed… this world is only for one person. Try again.' : `A little secret · ${i + 1} of ${qs.length}`}</p>
+          <p className="sec-q">{qs[i].q}</p>
+          <div className={`sec-read${bad ? ' shake' : ''}`}>{val || <i>your answer (numbers)</i>}</div>
+        </div>
+        <div className="sec-pad">
+          {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clr', '0', 'del'].map(k => <button key={k} className={`sec-key${k.length > 1 ? ' fn' : ''}`} onClick={() => press(k)} aria-label={k}>{k === 'del' ? '⌫' : k === 'clr' ? 'C' : k}</button>)}
+          <button className="sec-key go" onClick={submit}>Unlock ♥</button>
+        </div>
+      </div>}
     </div>
   );
 }
@@ -688,7 +716,7 @@ function WelcomeScreen() {
       <svg className="wlc-heart" viewBox="0 0 100 90" aria-hidden><defs><linearGradient id="wlg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffd1e3" /><stop offset="1" stopColor="#ff6f9f" /></linearGradient></defs><path d="M50 82 C12 52 6 28 22 14 C34 4 46 10 50 22 C54 10 66 4 78 14 C94 28 88 52 50 82Z" /></svg>
       <div className="wlc-text">
         <p className="wlc-1">Welcome to our world,</p>
-        <p className="wlc-2">my Ishu <span>♥</span></p>
+        <p className="wlc-2">Ishu</p>
         <p className="wlc-3">made only for you</p>
       </div>
     </div>
@@ -720,7 +748,7 @@ function MusicBar() {
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14" /></svg>
         )}
       </button>
-      <div className="radial-wrap">
+      {getSongsFor(world || 'bedroom').some(x => x.file) && <div className="radial-wrap">
       <button
         className={`music-btn song-pick-btn${playing && !muted ? ' playing' : ''}`}
         aria-label="Choose song"
@@ -756,12 +784,34 @@ function MusicBar() {
           </div>
         );
       })()}
-    </div>
+    </div>}
         
     </div>
   );
 }
 
+/** Keeps every caption (.bd-sub / .cinesub) clear of the buttons: a few times a second it looks at the icons along the bottom edge and tells the captions how far to stay in from the left and right (--cap-l / --cap-r), or how far to lift (--cap-b) when an icon sits in the middle (the voice-note player). */
+function CaptionGuard() {
+  useEffect(() => {
+    const SEL = '.bd-magic, .car-radio, .vplayer, .rail, .bd-worlds, .wishov, .lampbtn', root = document.documentElement.style;
+    const tick = () => {
+      if (!document.querySelector('.bd-sub, .cinesub')) return;
+      const W = innerWidth, H = innerHeight, band = 78; let l = 0, r = 0, b = 0, top = H;
+      document.querySelectorAll(SEL).forEach(el => {
+        const R = (el as HTMLElement).getBoundingClientRect();
+        if (R.width < 2 || R.height < 2 || R.bottom < H - band || R.top > H) return;   // not in the bottom strip where captions live
+        top = Math.min(top, R.top);
+        if (R.left < W * 0.5 && R.right > W * 0.5) b = Math.max(b, H - R.top + 6);    // in the middle: the caption goes above it
+        else if (R.right <= W * 0.5) l = Math.max(l, R.right + 8); else r = Math.max(r, W - R.left + 8);
+      });
+      if (W - l - r < 240) { b = Math.max(b, top < H ? H - top + 6 : 0); l = r = 0; }   // no room between the icons (small screen): lift above them instead
+      root.setProperty('--cap-l', `${Math.round(l)}px`); root.setProperty('--cap-r', `${Math.round(r)}px`);
+      if (b > 0) root.setProperty('--cap-b', `${Math.round(b)}px`); else root.removeProperty('--cap-b');
+    };
+    tick(); const iv = window.setInterval(tick, 250); return () => window.clearInterval(iv);
+  }, []);
+  return null;
+}
 export function Hud() {
   const { started, title, busy, gfSeated, fade, world, lamp, pose, scene, caption, sleepy, intro, disco, tint, rain, look, cine, hpArea } = useGame(g => g);
   useZzz(sleepy >= 1);
@@ -783,6 +833,7 @@ export function Hud() {
     <RingBox /><FlowerConfetti /><WishPicker /><CoinPrompt /><WishFlash />
     {showUi && !cine && <HogBar />}
     <CineOverlay />
+    <CaptionGuard />
     {showUi && world === 'bday' && <BdayUi />}
     {showUi && <LetterUi />}
     {world === 'hogwarts' && !cine && <LetterCard />}
@@ -808,6 +859,7 @@ export function Hud() {
         {world === 'beach' && <button className="funbtn" aria-label="Throw a beach ball" title="Beach ball" disabled={scene} onClick={() => { blip(560); try { sfx('giggle'); } catch { /* */ } set({ ball: Date.now() }); }}><BallIcon /></button>}
         {(world === 'garden' || world === 'beach') && <button className={`funbtn${rain ? ' on' : ''}`} aria-label={rain ? 'Stop the rain' : 'Make it rain'} title={rain ? 'Stop rain' : 'Rain'} onClick={() => { blip(rain ? 400 : 500); set({ rain: !rain }); }} style={rain ? { color: '#9fd0ff', boxShadow: '0 0 16px rgba(120,180,255,.6)' } : undefined}><RainIcon /></button>}
         <button className="funbtn" aria-label="Switch character look" title={look === 'real' ? 'Look: realistic (tap for anime)' : 'Look: anime (tap for realistic)'} onClick={() => { blip(480); set({ look: look === 'real' ? 'anime' : 'real' }); }}><LookIcon /></button>
+        {world !== 'bday' && world !== 'hogwarts' && <button className="funbtn" aria-label="Go for a ride" title="Go for a ride" disabled={actsLocked} onClick={() => { blip(620); void play('bday_go'); }}><RideIcon /></button>}
         {world === 'pool' && <button className={`discobtn${disco ? ' on' : ''}`} aria-label={disco ? 'Turn the disco lights off' : 'Turn on disco lights'} title={disco ? 'Disco off' : 'Disco lights'} disabled={scene} onClick={() => { blip(disco ? 380 : 700); set({ disco: !disco }); }}><DiscoIcon /></button>}
         {world === 'garden' && <button className="flowerbtn" aria-label="Sprinkle flowers" title="Sprinkle flowers" disabled={scene} onClick={() => { blip(640); try { sfx('chime'); } catch { /* */ } set({ petals: Date.now() }); }}><FlowersIcon /></button>}
       </div>}

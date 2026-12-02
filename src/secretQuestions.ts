@@ -12,10 +12,12 @@
  *  · If you set VITE_SEC_Q1 / VITE_SEC_A1 … in a .env file they REPLACE this list (see .env.example).
  *
  *  This is a love-lock, not bank security: the answers are inside the website's code.
+
+ *  ★ ALL ANSWERS ARE NUMBERS: she types them on an on-screen number pad (no phone keyboard).
+ *    Only the digits count, so write the answer as digits, e.g. date 14 Feb 2023 → '14022023'. Several accepted forms are fine.
  * ===================================================================================================== */
 export const SECRET_QUESTIONS: { q: string; a: string[] }[] = [
-  { q: 'The day I first came into your life — which date was it?  (e.g. 14 Feb 2023)',
-    a: ['14 feb 2023', '14 february 2023', '14th feb 2023', '14th february 2023', 'feb 14 2023', 'february 14 2023', '14/02/2023', '14-02-2023', '14.02.2023', '14 02 2023', '14022023'] },
-  // { q: 'What do I call you?', a: ['ishu', 'my ishu'] },
-  // { q: 'Which is our favourite song?', a: ['song name', 'another way to write it'] },
+  // { q: 'The day I first came into your life — which date was it?  (DDMMYYYY, e.g. 14022023)', a: ['14022023', '1422023'] },
+  // { q: 'How many months have we been together?', a: ['12'] },
+  // { q: 'Our favourite number?', a: ['7'] },
 ];

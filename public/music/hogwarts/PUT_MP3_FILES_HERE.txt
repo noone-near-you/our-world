@@ -1,0 +1,8 @@
+Put these two files in THIS folder (public/music/hogwarts/):
+
+  hedwigs_theme.mp3        ~17 s  - plays while they fly on brooms
+  harry_potter_theme.mp3   ~18 s  - plays at the opening and over the zoomed-out train view
+
+Names must match exactly. To change names / volumes / turn a spot off, edit src/audio/hpClips.ts.
+To remove the feature completely: delete src/audio/hpClips.ts and the lines marked "HP-CLIP" in
+src/story/hpCinema.ts, src/story/engine.ts and src/audio/hpAudio.ts.

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { get, set, useGame, inFullscreen, type Game } from '../state/store';
-import { SECRET_QUESTIONS } from '../secretQuestions';
 import { play, pick, rail, tap, toggleLamp, goWorld, syncRealTime, ringTap, startProposal, startFountain, startHogwarts, chooseWish, coinTapped, goHpArea, toggleSeason } from '../story/engine';
 import { BdayUi, LetterUi } from './BdayUi';
 import { bdayStep, bdaySkipAll } from '../story/bday';
@@ -573,40 +572,49 @@ function Intro() {
   return null;
 }
 
-/** the secret questions (numeric answers, entered on the on-screen number pad): edit src/secretQuestions.ts  (a .env with VITE_SEC_Q1/A1… replaces them) */
-const digits = (t: string) => t.replace(/\D+/g, '');
-function secrets(): { q: string; a: string[] }[] {
-  const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env, fromEnv: { q: string; a: string[] }[] = [];
-  for (let n = 1; n <= 60; n++) { const q = env[`VITE_SEC_Q${n}`], a = env[`VITE_SEC_A${n}`]; if (q && a) fromEnv.push({ q, a: a.split('|').map(digits).filter(Boolean) }); }
-  if (fromEnv.length) return fromEnv;
-  return SECRET_QUESTIONS.map(x => ({ q: x.q, a: [...new Set(x.a.map(digits).filter(Boolean))] })).filter(x => x.q && x.a.length);
+/** the secret questions: asked and CHECKED by the server (api/secret.js, answers kept in Vercel environment variables) — the answers are never inside the website's code */
+const digitsOf = (t: string) => t.replace(/\D+/g, '');
+async function lockQuestions(): Promise<string[]> {
+  const r = await fetch('/api/secret', { cache: 'no-store' }); if (!r.ok) throw new Error('lock');
+  const j = await r.json() as { qs?: unknown }; if (!Array.isArray(j.qs)) throw new Error('lock');
+  return j.qs.filter((x): x is string => typeof x === 'string');
+}
+async function lockCheck(i: number, a: string): Promise<boolean> {
+  const r = await fetch('/api/secret', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ i, a }) }); if (!r.ok) throw new Error('lock');
+  return !!(await r.json() as { ok?: boolean }).ok;
 }
 function SecurityGate() {
-  const qs = useRef(secrets()).current, [i, setI] = useState(0), [val, setVal] = useState(''), [bad, setBad] = useState(false), [ok, setOk] = useState(false);
-  useEffect(() => { if (!qs.length) set({ intro: 'welcome' }); }, [qs.length]);
-  const submit = () => {
-    if (!val || ok) return;
-    if (qs[i].a.includes(val)) { blip(560); setVal(''); setBad(false); if (i + 1 >= qs.length) { setOk(true); blip(700); setTimeout(() => blip(880), 160); setTimeout(() => set({ intro: 'welcome' }), 2300); } else setI(i + 1); }
-    else { blip(200); setBad(true); setVal(''); setI(0); }
+  const [qs, setQs] = useState<string[] | null>(null), [err, setErr] = useState(false), [i, setI] = useState(0), [val, setVal] = useState(''), [bad, setBad] = useState(false), [ok, setOk] = useState(false), [busy, setBusy] = useState(false);
+  const load = () => { setErr(false); lockQuestions().then(q => { if (!q.length) set({ intro: 'welcome' }); else setQs(q); }).catch(() => setErr(true)); };   // (no question set on the server → no lock)
+  useEffect(load, []);
+  const submit = async () => {
+    if (!val || ok || busy || !qs) return;
+    setBusy(true);
+    try {
+      if (await lockCheck(i, val)) { blip(560); setVal(''); setBad(false); if (i + 1 >= qs.length) { setOk(true); blip(700); setTimeout(() => blip(880), 160); setTimeout(() => set({ intro: 'welcome' }), 2300); } else setI(i + 1); }
+      else { blip(200); setBad(true); setVal(''); setI(0); }
+    } catch { setErr(true); }
+    setBusy(false);
   };
-  const press = (k: string) => { if (ok) return; blip(480); setBad(false); setVal(v => k === 'del' ? v.slice(0, -1) : k === 'clr' ? '' : v.length < 24 ? v + k : v); };
+  const press = (k: string) => { if (ok) return; blip(480); setBad(false); setVal(v => k === 'del' ? v.slice(0, -1) : k === 'clr' ? '' : v.length < 24 ? v + digitsOf(k) : v); };
   const subRef = useRef(submit); subRef.current = submit;
   useEffect(() => {   // a real keyboard works too (PC)
-    const h = (e: KeyboardEvent) => { if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del'); else if (e.key === 'Enter') subRef.current(); };
+    const h = (e: KeyboardEvent) => { if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del'); else if (e.key === 'Enter') void subRef.current(); };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });
-  if (!qs.length) return null;
+  if (err) return <div className="gate intro-gate security"><div className="sec-unlocked"><p className="eyebrow">The lock can't be reached right now…</p><button className="sec-key go" onClick={() => { setErr(false); if (qs) setBusy(false); else load(); }}>Try again</button></div></div>;
+  if (!qs) return <div className="gate intro-gate security"><div className="sec-unlocked"><div className="sec-heart">♥</div></div></div>;
   return (
     <div className="gate intro-gate security">
       {ok ? <div className="sec-unlocked"><div className="sec-heart">♥</div><p className="eyebrow">Unlocked… ♥</p></div> : <div className="sec-grid">
         <div className="sec-left">
           <p className="eyebrow">{bad ? 'Not allowed… this world is only for one person. Try again.' : `A little secret · ${i + 1} of ${qs.length}`}</p>
-          <p className="sec-q">{qs[i].q}</p>
+          <p className="sec-q">{qs[i]}</p>
           <div className={`sec-read${bad ? ' shake' : ''}`}>{val || <i>your answer (numbers)</i>}</div>
         </div>
         <div className="sec-pad">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clr', '0', 'del'].map(k => <button key={k} className={`sec-key${k.length > 1 ? ' fn' : ''}`} onClick={() => press(k)} aria-label={k}>{k === 'del' ? '⌫' : k === 'clr' ? 'C' : k}</button>)}
-          <button className="sec-key go" onClick={submit}>Unlock ♥</button>
+          <button className="sec-key go" disabled={busy} onClick={() => void submit()}>{busy ? '…' : 'Unlock ♥'}</button>
         </div>
       </div>}
     </div>

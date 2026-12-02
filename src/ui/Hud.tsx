@@ -404,7 +404,7 @@ function StartTap() {
         <span className="dt-hand">{touch ? '🖐️' : '🖱️'}</span>
       </div>
       <p className="dt-title">{touch ? 'Double tap' : 'Double click'} to enter fullscreen</p>
-      {touch && <p className="start-sub">My Cutie</p>}
+      {/* {touch && <p className="start-sub">Guest</p>} */}
     </div>
   );
 }

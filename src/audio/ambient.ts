@@ -1,5 +1,6 @@
 import { get, set } from '../state/store';
 import { getAudioCtx, unlockAudio } from './audio';
+import { mediaUrl } from './media';
 
 /**
  * Soft ambient per world — ONLY your files:
@@ -44,8 +45,9 @@ function waitReady(el: HTMLAudioElement, ms = 2000): Promise<void> {
 
 /** Fully downloaded copies (blob URLs) of each world's ambient file: once a world is in here it starts INSTANTLY, with no network wait. */
 const blobUrls = new Map<string, string>(), blobPending = new Set<string>();
-const ambientPath = (world: string) =>
-  `/ambient/${world}/ambient.mp3`;
+/** ONE ambient sound for EVERY world: this file, loaded from the media CDN (MEDIA_BASE in media.ts → <MEDIA_BASE>/ambient/bedroom.mp3). Change the name here if your file is somewhere else. */
+const AMBIENT_FILE = '/music/birthday/bedroom.mp3';
+const ambientPath = (_world: string) => mediaUrl(AMBIENT_FILE);
 function fetchBlob(path: string) {
   if (blobUrls.has(path) || blobPending.has(path)) return;
 
@@ -111,9 +113,11 @@ function stopFile() {
 function playFile(world: string) {
   if (!get().soundOn || !enabled) return;
   unlockAudio();
-  // same world already playing → just fix volume
-  if (audio && currentWorld === world && !audio.paused) {
+  // the same ambient file is already playing (every world shares it) → keep it running without a restart, just fix the volume
+  if (audio && !audio.paused) {
+    currentWorld = world;
     applyVol();
+    startWaveLoop(world);
     return;
   }
   stopFile();

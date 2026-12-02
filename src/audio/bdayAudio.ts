@@ -1,6 +1,7 @@
 import { get } from '../state/store';
 import { getAudioCtx, sfxOut } from './audio';
 import { preload, cachedUrl, hold, unhold, drop } from './preload';
+import { mediaUrl } from './media';
 
 /* tiny synthesized sounds for the birthday drive: a soft engine hum and mountain wind (no files needed) */
 let eng: { g: GainNode; o1: OscillatorNode; o2: OscillatorNode; lfo: OscillatorNode } | null = null;
@@ -100,40 +101,40 @@ export const CELEBRATION_SECONDS = 44;
 export const CELEBRATION_SONG_VOLUME = 0.55;
 let songEl: HTMLAudioElement | null = null;
 /** fetch the song into memory ahead of time (called when they arrive at the hall) */
-export function warmCelebrationSong() { void preload(CELEBRATION_SONG_FILE, 9, true); }
+export function warmCelebrationSong() { void preload(CELEBRATION_SONG_FILE, 9); }
 export function playCelebrationSong() {
   halt(); if (!get().soundOn) return;
   try {
-    hold(CELEBRATION_SONG_FILE, true);
-    const el = new Audio(cachedUrl(CELEBRATION_SONG_FILE, true) ?? CELEBRATION_SONG_FILE); songEl = el; el.volume = 0; el.loop = false;
+    hold(CELEBRATION_SONG_FILE);
+    const el = new Audio(cachedUrl(CELEBRATION_SONG_FILE) ?? mediaUrl(CELEBRATION_SONG_FILE)); songEl = el; el.volume = 0; el.loop = false;
     const p = el.play(); if (p && typeof p.catch === 'function') p.catch(() => { if (songEl === el) songEl = null; });
     fade(el, CELEBRATION_SONG_VOLUME, 700);   // a short fade-in, so a late start never begins with a jolt
     setTimeout(() => { if (songEl === el) fade(el, 0, 1800); }, Math.max(0, CELEBRATION_SECONDS * 1000 - 2000));   // a soft fade-out at the very end
   } catch { /* */ }
 }
-function halt() { const el = songEl; songEl = null; unhold(CELEBRATION_SONG_FILE, true); if (!el) return; try { el.pause(); el.src = ''; } catch { /* */ } }
+function halt() { const el = songEl; songEl = null; unhold(CELEBRATION_SONG_FILE); if (!el) return; try { el.pause(); el.src = ''; } catch { /* */ } }
 /** stop it and throw its memory copy away (it has been used) */
-export function stopCelebrationSong() { halt(); drop(CELEBRATION_SONG_FILE, true); }
+export function stopCelebrationSong() { halt(); drop(CELEBRATION_SONG_FILE); }
 
 /* ================= SOUND SLOT: the sakura ending song =================
  * Die With A Smile plays over the whole sakura ending (the kiss under the tree, the night sky and fireworks), on top of the sakura theme (BDAY_THEMES.sakura in music.ts).
  * File: public/music/birthday/die_with_a_smile.mp3 (or the same path in the media repo). Missing file = just the theme. */
 export const SAKURA_SONG_FILE = 'music/birthday/die_with_a_smile.mp3';
-export const SAKURA_SONG_VOLUME = 0.8;
+export const SAKURA_SONG_VOLUME = 0.07;
 let sakEl: HTMLAudioElement | null = null;
-export function warmSakuraSong() { void preload(SAKURA_SONG_FILE, 9, true); }
+export function warmSakuraSong() { void preload(SAKURA_SONG_FILE, 9); }
 export function playSakuraSong() {
   stopSakuraSong(0); if (!get().soundOn) return;
   try {
-    hold(SAKURA_SONG_FILE, true);
-    const el = new Audio(cachedUrl(SAKURA_SONG_FILE, true) ?? SAKURA_SONG_FILE); sakEl = el; el.volume = 0; el.loop = false;
+    hold(SAKURA_SONG_FILE);
+    const el = new Audio(cachedUrl(SAKURA_SONG_FILE) ?? mediaUrl(SAKURA_SONG_FILE)); sakEl = el; el.volume = 0; el.loop = false;
     const p = el.play(); if (p && typeof p.catch === 'function') p.catch(() => { if (sakEl === el) sakEl = null; });
     fade(el, SAKURA_SONG_VOLUME, 1800);
   } catch { /* */ }
 }
 /** fade it out (ms) and let it go */
 export function stopSakuraSong(ms = 2500) {
-  const el = sakEl; sakEl = null; if (!el) return; unhold(SAKURA_SONG_FILE, true);
+  const el = sakEl; sakEl = null; if (!el) return; unhold(SAKURA_SONG_FILE);
   if (ms <= 0) { try { el.pause(); el.src = ''; } catch { /* */ } return; }
   fade(el, 0, ms); setTimeout(() => { try { el.pause(); el.src = ''; } catch { /* */ } }, ms + 100);
 }

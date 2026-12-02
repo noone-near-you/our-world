@@ -1,5 +1,0 @@
-# Cloudflare Pages reads this file. Put it at the ROOT of the folder you deploy (next to music/ and ambient/).
-/*
-  Access-Control-Allow-Origin: *
-  Cache-Control: public, max-age=604800
-  X-Content-Type-Options: nosniff

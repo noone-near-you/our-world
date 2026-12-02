@@ -438,9 +438,9 @@ return (
       style={{ cursor: ready ? 'pointer' : 'default' }}
     >
       <div className="pre-icon warn-icon" aria-hidden>⚠️</div>
-      <p className="pre-title">Please plug in earphones</p>
+      <p className="pre-title">Please Close all other tab</p>
       <p className="pre-sub">
-        Headphones are recommended
+        Also Headphones are recommended
       </p>
       <p className="intro-hint" style={{ visibility: ready ? 'visible' : 'hidden' }}>Tap anywhere to continue</p>
     </div>
@@ -521,7 +521,7 @@ function Intro() {
   if (intro === 'gate') {
     return (
       <div className="gate intro-gate">
-        <p className="eyebrow">A little world, just for you</p>
+        <p className="eyebrow">A little New world to Explore</p>
         <button onClick={() => {
           unlockAudio();
           document.documentElement.requestFullscreen?.().then(() => (screen.orientation as any).lock?.('landscape')).catch(() => {});

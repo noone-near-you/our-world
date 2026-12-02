@@ -430,9 +430,11 @@ const Pane = ({ p, w, h }: { p: [number, number, number]; w: number; h: number }
   const n = Math.max(0, Math.round(w / 1.1) - 1);
   return (
   <group position={p}>
-    <mesh position={[0, 0, -0.04]}><boxGeometry args={[w + 0.18, h + 0.18, 0.08]} /><meshStandardMaterial color="#1b1e23" roughness={0.45} metalness={0.5} /></mesh>
-    <mesh><planeGeometry args={[w, h]} /><meshBasicMaterial map={winTex()} toneMapped={false} /></mesh>
-    {Array.from({ length: n }, (_, i) => <mesh key={i} position={[-w / 2 + ((i + 1) * w) / (n + 1), 0, 0.02]}><boxGeometry args={[0.05, h, 0.04]} /><meshStandardMaterial color="#1b1e23" metalness={0.5} roughness={0.4} /></mesh>)}
+    {/* frame sits BEHIND the glass (front face at z = -0.03), never at the same depth */}
+    <mesh position={[0, 0, -0.08]}><boxGeometry args={[w + 0.18, h + 0.18, 0.1]} /><meshStandardMaterial color="#1b1e23" roughness={0.45} metalness={0.5} /></mesh>
+    {/* glass: a little in front of the frame, and pulled towards the camera in the depth buffer */}
+    <mesh position={[0, 0, 0.01]} renderOrder={2}><planeGeometry args={[w, h]} /><meshBasicMaterial map={winTex()} toneMapped={false} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-4} /></mesh>
+    {Array.from({ length: n }, (_, i) => <mesh key={i} position={[-w / 2 + ((i + 1) * w) / (n + 1), 0, 0.04]}><boxGeometry args={[0.05, h, 0.04]} /><meshStandardMaterial color="#1b1e23" metalness={0.5} roughness={0.4} /></mesh>)}
   </group>);
 };
 export function House() {
@@ -477,7 +479,7 @@ export function House() {
         <mesh position={[0, 0.4, 0.06]}><boxGeometry args={[0.8, 1.2, 0.03]} /><meshStandardMaterial color="#5d3824" roughness={0.5} /></mesh><mesh position={[0, -0.9, 0.06]}><boxGeometry args={[0.8, 1.0, 0.03]} /><meshStandardMaterial color="#5d3824" roughness={0.5} /></mesh>
         <GoldBox p={[-sd * 0.4, 0, 0.1]} s={[0.05, 1.3, 0.05]} /></group>)}
       <GoldBox p={[-4.2, 3.55, 4.04]} s={[2.5, 0.07, 0.08]} /><GoldBox p={[-4.2, 0.02, 4.04]} s={[2.5, 0.06, 0.1]} />
-      <mesh position={[-4.2, 3.7, 4.03]}><planeGeometry args={[2.2, 0.4]} /><meshBasicMaterial map={winTex()} toneMapped={false} /></mesh>
+      <mesh position={[-4.2, 3.7, 4.05]} renderOrder={2}><planeGeometry args={[2.2, 0.4]} /><meshBasicMaterial map={winTex()} toneMapped={false} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-4} /></mesh>
       <GlowDisc p={[-4.2, 1.8, 4.5]} s={5.5} c="rgba(255,205,130,.55)" o={0.55} />
       {/* three wide marble steps */}
       {[0, 1, 2].map(i => <Flat key={i} p={[-4.2, (0.3 - i * 0.1) / 2, 4.3 + i * 0.5]} s={[4.4 + i * 0.4, 0.3 - i * 0.1, 0.5]} c="#f3eee4" r={0.35} />)}

@@ -440,8 +440,6 @@ return (
       <div className="pre-icon warn-icon" aria-hidden>⚠️</div>
       <p className="pre-title">Please plug in earphones</p>
       <p className="pre-sub">
-        This experience uses soft audio and intimate sounds.
-        <br />
         Headphones are recommended
       </p>
       <p className="intro-hint" style={{ visibility: ready ? 'visible' : 'hidden' }}>Tap anywhere to continue</p>

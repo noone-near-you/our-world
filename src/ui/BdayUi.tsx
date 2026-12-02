@@ -225,7 +225,7 @@ function LetterDl({ step }: { step: 'dl1' | 'dl2' }) {
   const one = step === 'dl1';
   const [pdf, setPdf] = useState<VaultFile | null | undefined>(undefined), [vo, setVo] = useState<VaultFile | null | undefined>(undefined);   // your sealed files; null = not there → the plain public/letter/ files
   useEffect(() => { let ok = true; void vaultFile('pdf').then(f => { if (ok) setPdf(f); }); void vaultFile('letter-voice').then(f => { if (ok) setVo(f); }); return () => { ok = false; }; }, []);
-  const href = one ? (pdf ? pdf.url : letterUrl(LETTER_PDF)) : (vo ? vo.url : letterUrl(LETTER_VOICE)), fname = one ? 'To-my-princess.pdf' : `Letter-voice-note.${vo?.ext || 'mp3'}`;
+  const href = one ? (pdf ? pdf.url : letterUrl(LETTER_PDF)) : (vo ? vo.url : letterUrl(LETTER_VOICE)), fname = one ? 'lecture.pdf' : `vn.${vo?.ext || 'mp3'}`;
   return (<div className="lt-back lt-popback" onPointerDown={e => e.stopPropagation()} onTouchStart={e => e.stopPropagation()}>
     <div className="lt-pop" key={step}>
       <div className="lt-pop-ico">{one ? '💌' : '🎙️'}</div>

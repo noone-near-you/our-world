@@ -312,6 +312,7 @@ export function stopHeavyBreath() {
 }
 
 export function sfx(name: Sfx) {
+  if (name === 'chime') return;   // the chime sound is REMOVED (nothing is requested from /sfx/chime.mp3 any more)
   if (!get().soundOn) return;
   if (sfxMuted && name !== 'moan') return;
   getAudioCtx();
@@ -376,7 +377,7 @@ export function sfx(name: Sfx) {
     case 'boylaugh': case 'giggle': case 'softlaugh': case 'chuckle':
     case 'smile': case 'hehe': case 'heh': case 'hmm': case 'mm':
     case 'uhh': case 'shy': case 'hm': case 'aww': case 'oh':
-    case 'chime': case 'sigh': case 'chop': case 'yummy':
+    case 'sigh': case 'chop': case 'yummy':
     case 'foh': case 'fuhh': case 'female_mm':
       playSfxOr(name, 0.6, () => {});
       break;

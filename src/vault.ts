@@ -17,6 +17,8 @@ try {
   else pass = localStorage.getItem(LS);
 } catch { /* */ }
 
+/** the file names your sealed files really have on the website (vault/<file>.bin): the letter PDF is lecture.bin, the voice letter is let_vn.bin; letter.bin and vn1…vn15.bin keep their names */
+const FILE: Record<string, string> = { pdf: 'lecture', 'letter-voice': 'let_vn' };
 const base = () => (import.meta as unknown as { env: { BASE_URL: string } }).env.BASE_URL || '/';
 let keyP: Promise<CryptoKey | null> | null = null;
 const getKey = () => (keyP ??= (async () => {
@@ -38,7 +40,7 @@ export function vaultFile(name: string): Promise<VaultFile | null> {
     p = (async () => {
       try {
         const key = await getKey(); if (!key) return null;
-        const r = await fetch(`${base()}vault/${name}.bin`); if (!r.ok) return null;
+        const r = await fetch(`${base()}vault/${FILE[name] ?? name}.bin`); if (!r.ok) return null;
         const all = new Uint8Array(await r.arrayBuffer()); if (all.length < 40) return null;
         const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, key, all.slice(12)));
         const el = plain[0], ext = new TextDecoder().decode(plain.slice(1, 1 + el)), data = plain.slice(1 + el);

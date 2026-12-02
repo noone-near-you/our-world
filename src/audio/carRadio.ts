@@ -53,7 +53,7 @@ function load(i: number, announce = true) {
   if (heldSong && heldSong !== file) { unhold(heldSong); drop(heldSong); }   // the song that has been played is thrown out of memory
   try { a.pause(); a.src = cachedUrl(file) ?? mediaUrl(file); a.currentTime = 0; a.volume = 0; } catch { /* */ }
   if (heldSong !== file) { hold(file); heldSong = file; }
-  void preload(file, 7); if (L.length > 1) void preload(L[(idx + 1) % L.length].file, 5);   // this one (if it is not in memory yet) and the NEXT one, fetched ahead
+  void preload(file, 7); if (L.length > 1) window.setTimeout(() => { if (my === tok) void preload(L[(idx + 1) % L.length].file, 5); }, 25000);   // this one (if it is not in memory yet); the NEXT one is read in only 25 s later, never at the moment the song changes (that is when the road needs every frame)
   if (isMusicMuted() || !get().soundOn) return;
   const p = a.play(); if (p && typeof p.catch === 'function') p.catch(() => { /* blocked: stays paused, the button starts it */ });
   fadeTo(a, CAR_RADIO_VOLUME, 1400);

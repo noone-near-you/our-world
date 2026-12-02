@@ -913,11 +913,12 @@ function Scene({ ctl }: { ctl: Ctl }) {
     const beachCamX = onB ? L(L(st.current.x, -0.5, bb), 2.6, R2.sw) : L(L(st.current.x, -0.5, bb), 3.4, R2.sw);
     cam.position.set(beachCamX, L(L(onP ? 2.6 : 2.6, 5.0, bb) - 0.3 * R2.bw, 2.5, R2.sw), L(camZ, 3.8, R2.sw));
     cam.lookAt(beachLookX, L(L(1.2, 1.15, bb) + 0.5 * R2.bw, 1.05, R2.sw), beachLookZ);
+    cam.near = 0.1;
     if ((worldNow === 'hogwarts' || worldNow === 'bday') && CINE.on) {   // the opening film / broom flight / birthday journey: the director drives the camera
       const f0 = CINE.cam.fov; propFov = asp >= 1.6 ? f0 : Math.min(86, f0 * 1.6 / asp);
-      cam.fov = propFov; cam.far = 3000; cam.position.copy(CINE.cam.pos); cam.lookAt(CINE.cam.look);
+      cam.fov = propFov; cam.far = 3000; cam.near = worldNow === 'bday' ? 0.45 : 0.1; cam.position.copy(CINE.cam.pos); cam.lookAt(CINE.cam.look);
     } else if (worldNow === 'hogwarts') {   // secret magic-school world: every area has its own camera
-      cam.far = 1000;
+      cam.far = 1000; cam.near = 0.1;
       const [cx, cy, cz, lx, ly, lz, fv] = HP_CAM[g.hpArea] || HP_CAM.grounds;
       propFov = D(propFov, (asp >= 1.6 ? fv : Math.min(76, fv * 1.6 / asp)) * z, 3, dt);
       cam.fov = propFov; cam.position.set(cx + Math.sin(T * 0.1) * 0.5, cy, cz); cam.lookAt(lx, ly, lz);
@@ -986,22 +987,38 @@ function Scene({ ctl }: { ctl: Ctl }) {
 }
 
 
-/** PERF: keeps the picture as sharp as the phone can hold. Starts at the best resolution; if the phone can't keep ~45 fps it steps the
- *  render resolution down a little (never below 1x), and if it is comfortably fast again it steps back up. On a good phone nothing changes. */
+/** PERF (phones): keeps the picture as sharp as the phone can HOLD, and — more important — keeps the frame rate STEADY.
+ *  A phone that is pushed too hard (the long birthday drive) heats up and starts to stutter. This watches the real frame rate every second:
+ *    1. too slow → the render resolution steps down (never below 1x, so it never looks blurry) — it only goes back up outside the birthday drive, so it never flips up and down (every flip is a hitch);
+ *    2. still too slow at the lowest resolution → the picture is drawn 30 times a second instead of "sometimes 60, sometimes 35" — a steady 30 looks smooth, a wobbling 45 looks like stutter.
+ *  On a good phone / PC nothing changes. It takes over the final render call (priority 1), which is why the render happens here. */
 function AdaptiveQuality() {
-  const { gl, setDpr } = useThree();
-  const st = useRef({ acc: 0, n: 0, dpr: Math.min(1.5, window.devicePixelRatio || 1), cool: 2 });
-  useFrame((_, dt) => {
-    const s = st.current; if (dt > 0.5) return;   // ignore tab-switch / world-switch hitches
+  const { setDpr } = useThree();
+  const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches, native = window.devicePixelRatio || 1;
+  // sharpness: phones may climb up to 2x (crisp), never go below 1x (that is what looked blurry); `ceil` only ever goes DOWN (after a slow spell), so it never flips up and down
+  const st = useRef({ acc: 0, n: 0, dpr: Math.min(1.5, native), ceil: Math.min(touch ? 2 : 1.5, native), cool: 2, last: 0, limited: false, bad: 0, good: 0 });
+  useFrame(({ gl, scene, camera }, dt) => {
+    const s = st.current, now = performance.now();
+    if (s.limited && now - s.last < 24) return;   // 30 fps mode: skip this frame (the scene logic still runs every frame, only the drawing is skipped)
+    s.last = now; gl.render(scene, camera);
+    if (dt > 0.5) return;   // ignore tab-switch / world-switch hitches
     s.acc += dt; s.n++;
-    if (s.acc < 1.5) return;
+    if (s.acc < 1) return;
     const fps = s.n / s.acc; s.acc = 0; s.n = 0;
     if (s.cool > 0) { s.cool--; return; }
-    const max = Math.min(1.5, window.devicePixelRatio || 1);
-    if (fps < 42 && s.dpr > 1) { s.dpr = Math.max(1, s.dpr - 0.25); setDpr(s.dpr); s.cool = 2; }
-    else if (fps > 57 && s.dpr < max) { s.dpr = Math.min(max, s.dpr + 0.25); setDpr(s.dpr); s.cool = 4; }
-  });
-  useEffect(() => { void gl; }, [gl]);
+    const min = 1, inBday = get().world === 'bday', target = s.limited ? 27 : 48;
+    if (fps < target) {
+      s.bad++; s.good = 0;
+      if (s.bad < 2) return;   // two slow seconds in a row (one hitch is not a trend)
+      s.bad = 0;
+      if (s.dpr > min) { s.dpr = Math.max(min, s.dpr - (fps < 34 ? 0.25 : 0.125)); s.ceil = Math.min(s.ceil, s.dpr + 0.125); setDpr(s.dpr); s.cool = 1; }
+      else if (touch && !s.limited && inBday) { s.limited = true; s.cool = 2; }
+    } else {
+      s.bad = 0;
+      if (fps > 57 && s.dpr < s.ceil) { if (++s.good >= (inBday ? 6 : 3)) { s.good = 0; s.dpr = Math.min(s.ceil, s.dpr + 0.125); setDpr(s.dpr); s.cool = 3; } } else s.good = 0;
+      if (!inBday && s.limited && fps > 27) s.limited = false;   // (outside the drive the full frame rate is allowed again)
+    }
+  }, 1);
   return null;
 }
 
@@ -1009,6 +1026,7 @@ const hearts = () => { for (let i = 0; i < 8; i++) setTimeout(() => {
   const h = document.createElement('span'); h.className = 'heart'; h.textContent = '\u2665'; h.style.left = `${anch.mid.x + (Math.random() - 0.5) * 80}px`; h.style.top = `${anch.mid.y + Math.random() * 20}px`;
   h.style.fontSize = `${14 + Math.random() * 12}px`; h.style.setProperty('--d', `${1.6 + Math.random()}s`); h.style.setProperty('--dx', `${(Math.random() - 0.5) * 50}px`);
   document.body.appendChild(h); h.addEventListener('animationend', () => h.remove()); }, i * 120); };
+const touch0 = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 export default function Bedroom() {
   const world = useGame(g => g.world);
   const ctl: Ctl = useRef({ act: null, t0: 0, zoom: 1 });
@@ -1043,12 +1061,13 @@ export default function Bedroom() {
     <div className="bedroom" style={{ background: bg }}>
       <Canvas
         shadows
-        dpr={[1, 1.5]}
+        dpr={[1, 2]}
         frameloop={visible ? 'always' : 'never'}
         gl={{ antialias: true, powerPreference: 'high-performance', alpha: false, stencil: false }}
         camera={{ position: [0, 2, 5.6], fov: 50 }}
         onCreated={({ gl, scene }) => {
           gl.setClearColor(bg);
+          THREE.Texture.DEFAULT_ANISOTROPY = Math.min(touch0 ? 4 : 8, gl.capabilities.getMaxAnisotropy());   // sharper ground / road / walls at a slant, almost free
           scene.background = null; // Scene useFrame sets per-world color
         }}
       >

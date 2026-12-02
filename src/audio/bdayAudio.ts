@@ -119,7 +119,7 @@ export function stopCelebrationSong() { halt(); drop(CELEBRATION_SONG_FILE, true
  * Die With A Smile plays over the whole sakura ending (the kiss under the tree, the night sky and fireworks), on top of the sakura theme (BDAY_THEMES.sakura in music.ts).
  * File: public/music/birthday/die_with_a_smile.mp3 (or the same path in the media repo). Missing file = just the theme. */
 export const SAKURA_SONG_FILE = '/music/birthday/die_with_a_smile.mp3';
-export const SAKURA_SONG_VOLUME = 0.8;
+export const SAKURA_SONG_VOLUME = 0.9;
 let sakEl: HTMLAudioElement | null = null;
 export function warmSakuraSong() { void preload(SAKURA_SONG_FILE, 9, true); }
 export function playSakuraSong() {

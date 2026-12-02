@@ -31,7 +31,7 @@ export const BDAY_THEME_VOLUME: Record<string, number> = {
   default: 0.05,
   sakura: 0.06,   // the sakura ending theme (sakura.mp3); the song Die With A Smile plays on top of it (see audio/bdayAudio.ts → SAKURA_SONG_*)
   bedroom: 0.06, outside: 0.06, hall: 0.07,
-  r1: 0.08, r2: 0.06, r3: 0.06, r4: 0.06, r5: 0.06, r6: 0.06, r7: 0.06, r8: 0.06, r9: 0.06, r10: 0.06,
+  r1: 0.1, r2: 0.09, r3: 0.07, r4: 0.09, r5: 0.06, r6: 0.06, r7: 0.06, r8: 0.09, r9: 0.06, r10: 0.06,
 };
 /** the mp3 of a theme scene (its own, else the shared `default`, else none) */
 export const themeFile = (key: string) => BDAY_THEMES[key] || BDAY_THEMES.default || '';

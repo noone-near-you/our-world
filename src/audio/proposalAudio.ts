@@ -138,9 +138,20 @@ const FIREWORK_GAP = 0.3;                  // seconds
 export const FW = { celebrate: false };
 let fwBuf: AudioBuffer | null | undefined, fwLast = 0, fwLive: { stop: () => void }[] = [];   // undefined = not tried yet · null = file missing
 function fwLoad(i: number, c: AudioContext) {
-  if (i >= FIREWORK_FILES.length) { fwBuf = null; return; }
-  const u = mediaUrl(`/sfx/${FIREWORK_FILES[i]}`);
-  fetch(u).then(r => (r.ok ? r.arrayBuffer() : Promise.reject())).then(b => c.decodeAudioData(b)).then(b => { fwBuf = b; }).catch(() => fwLoad(i + 1, c));
+  if (i >= FIREWORK_FILES.length) {
+    fwBuf = null;
+    return;
+  }
+
+  const u = `/sfx/${FIREWORK_FILES[i]}`;
+
+  fetch(u)
+    .then(r => (r.ok ? r.arrayBuffer() : Promise.reject()))
+    .then(b => c.decodeAudioData(b))
+    .then(b => {
+      fwBuf = b;
+    })
+    .catch(() => fwLoad(i + 1, c));
 }
 function loadFirework() { if (fwBuf !== undefined) return; fwBuf = null; try { fwLoad(0, getAudioCtx()); } catch { /* */ } }
 export function warmFirework() { loadFirework(); }

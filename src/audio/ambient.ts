@@ -1,6 +1,5 @@
 import { get, set } from '../state/store';
 import { getAudioCtx, unlockAudio } from './audio';
-import { mediaUrl, mediaFallbackUrl } from './media';
 
 /**
  * Soft ambient per world — ONLY your files:
@@ -45,11 +44,25 @@ function waitReady(el: HTMLAudioElement, ms = 2000): Promise<void> {
 
 /** Fully downloaded copies (blob URLs) of each world's ambient file: once a world is in here it starts INSTANTLY, with no network wait. */
 const blobUrls = new Map<string, string>(), blobPending = new Set<string>();
-const ambientPath = (world: string) => mediaUrl(`/ambient/${world}/ambient.mp3`);
+const ambientPath = (world: string) =>
+  `/ambient/${world}/ambient.mp3`;
 function fetchBlob(path: string) {
   if (blobUrls.has(path) || blobPending.has(path)) return;
+
   blobPending.add(path);
-  fetch(path, { mode: 'cors' }).then(r => (r.ok ? r.blob() : Promise.reject())).catch(() => { const alt = mediaFallbackUrl(path); return alt ? fetch(alt, { mode: 'cors' }).then(r => (r.ok ? r.blob() : Promise.reject())) : Promise.reject(); }).then(b => { blobUrls.set(path, URL.createObjectURL(b)); }).catch(() => { /* fall back to streaming the URL */ }).finally(() => blobPending.delete(path));
+
+  fetch(path)
+    .then(r => {
+      if (!r.ok) throw new Error('Ambient file not found');
+      return r.blob();
+    })
+    .then(b => {
+      blobUrls.set(path, URL.createObjectURL(b));
+    })
+    .catch(() => {
+      // Fall back to normal local streaming
+    })
+    .finally(() => blobPending.delete(path));
 }
 
 /** Warm one world's ambient (and beach wave sfx). */

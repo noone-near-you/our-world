@@ -95,7 +95,7 @@ export function spellSfx() {
  * It starts when he says "Let's celebrate you. Properly." inside the ceremony hall, the background theme is paused for it and comes back afterwards.
  * The whole show (camera, fireworks, balloons, waltz, text in the sky …) is timed to CELEBRATION_SECONDS — keep it equal to the song's length.
  * Volume: CELEBRATION_SONG_VOLUME (0..1). If the file is missing the show still runs, just without the song. */
-export const CELEBRATION_SONG_FILE = '/music/birthday/birthday_song.mp3';
+export const CELEBRATION_SONG_FILE = 'music/birthday/birthday_song.mp3';
 export const CELEBRATION_SECONDS = 44;
 export const CELEBRATION_SONG_VOLUME = 0.55;
 let songEl: HTMLAudioElement | null = null;
@@ -118,8 +118,8 @@ export function stopCelebrationSong() { halt(); drop(CELEBRATION_SONG_FILE, true
 /* ================= SOUND SLOT: the sakura ending song =================
  * Die With A Smile plays over the whole sakura ending (the kiss under the tree, the night sky and fireworks), on top of the sakura theme (BDAY_THEMES.sakura in music.ts).
  * File: public/music/birthday/die_with_a_smile.mp3 (or the same path in the media repo). Missing file = just the theme. */
-export const SAKURA_SONG_FILE = '/music/birthday/die_with_a_smile.mp3';
-export const SAKURA_SONG_VOLUME = 0.9;
+export const SAKURA_SONG_FILE = 'music/birthday/die_with_a_smile.mp3';
+export const SAKURA_SONG_VOLUME = 0.8;
 let sakEl: HTMLAudioElement | null = null;
 export function warmSakuraSong() { void preload(SAKURA_SONG_FILE, 9, true); }
 export function playSakuraSong() {

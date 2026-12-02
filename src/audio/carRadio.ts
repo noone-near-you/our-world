@@ -22,7 +22,7 @@ export const CAR_SONGS: RadioTrack[] = [
   { name: 'Haan Ke Haan', artist: 'Monali Thakur', file: '/music/car/Haan Ke Haan.mp3' },
   { name: 'Cant Help falling in Love', artist: 'Elvis Presley', file: '/music/car/Cant Help Falling In Love.mp3' },
 ];
-export const CAR_RADIO_VOLUME = 0.22;   // 0..1
+export const CAR_RADIO_VOLUME = 0.15;   // 0..1
 /** the scenes in which they are travelling (the radio is on and its buttons show) */
 export const TRAVEL_SCENES = ['house', 'drive', 'loop', 'lavender', 'cliff', 'village', 'wisteria'];
 

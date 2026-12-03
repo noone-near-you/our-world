@@ -6,7 +6,7 @@
  *  • The two files below go in  public/letter/  (see the README there).
  *  (This is a temporary letter, just so the cards can be tested — replace it with your own words.)
  * ===================================================================================================== */
-export const HEADING = 'To my princess';
+export const HEADING = 'To My Dream Girl';
 export const LETTER_PDF = 'letter/to-my-princess.pdf';
 export const LETTER_VOICE = 'letter/letter-voice.mp3';
 

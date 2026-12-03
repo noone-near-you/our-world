@@ -564,9 +564,9 @@ function Intro() {
             <span className="ghost">{STORY}</span>
             <span className="live">{STORY.slice(0, storyN)}</span>
           </p>
-          <p className="story-quote">— Raj</p>
+          <p className="story-quote">— xx</p>
         </div>
-        {done && <p className="intro-hint">tap to enter our world</p>}
+        {done && <p className="intro-hint">tap to enter new world</p>}
       </div>
     );
   }
@@ -581,10 +581,14 @@ async function lockQuestions(): Promise<string[]> {
   const j = await r.json() as { qs?: unknown }; if (!Array.isArray(j.qs)) throw new Error('lock');
   return j.qs.filter((x): x is string => typeof x === 'string');
 }
-async function lockCheck(i: number, a: string): Promise<boolean> {
-  const r = await fetch('/api/secret', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ i, a }) }); if (!r.ok) throw new Error('lock');
-  return !!(await r.json() as { ok?: boolean }).ok;
+async function lockCheck(answers: string[]): Promise<{ ok: boolean; locked: boolean }> {   // all answers together → one yes/no (never which one was wrong)
+  const r = await fetch('/api/secret', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ a: answers }) }); if (!r.ok) throw new Error('lock');
+  const j = await r.json() as { ok?: boolean; locked?: boolean }; return { ok: !!j.ok, locked: !!j.locked };
 }
+/** 3 wrong tries → locked on this phone for LOCK_HOURS (kept in the browser; the server also brakes guessing per IP) */
+const MAX_TRIES = 4, LOCK_HOURS = 8, LOCK_KEY = 'ow-lock';
+const lockRead = (): { n: number; until: number } => { try { const j = JSON.parse(localStorage.getItem(LOCK_KEY) || '{}'); const o = { n: Number(j.n) || 0, until: Number(j.until) || 0 }; if (o.until && o.until < Date.now()) return { n: 0, until: 0 }; return o; } catch { return { n: 0, until: 0 }; } };
+const lockWrite = (o: { n: number; until: number }) => { try { localStorage.setItem(LOCK_KEY, JSON.stringify(o)); } catch { /* private mode: the server brake still works */ } };
 /** after the secret questions: with sound → the loading screen (all birthday music is downloaded first); without sound nothing is needed */
 const nextAfterLock = () => (get().soundOn ? 'loading' as const : 'welcome' as const);
 const LOAD_LINES = ['Packing our songs for the road…', 'Tuning the car radio…', 'Wrapping the birthday music…', 'Hanging the fairy lights…', 'Saving a seat for you…', 'Almost ready, my love…'];
@@ -619,36 +623,45 @@ function LoadingGate() {
 }
 function SecurityGate() {
   const [qs, setQs] = useState<string[] | null>(null), [err, setErr] = useState(false), [i, setI] = useState(0), [val, setVal] = useState(''), [bad, setBad] = useState(false), [ok, setOk] = useState(false), [busy, setBusy] = useState(false);
+  const [lock, setLock] = useState(lockRead()), answers = useRef<string[]>([]);
+  const isLocked = lock.until > Date.now(), left = Math.max(0, MAX_TRIES - lock.n);
   const load = () => { setErr(false); lockQuestions().then(q => { if (!q.length) set({ intro: nextAfterLock() }); else setQs(q); }).catch(() => setErr(true)); };   // (no question set on the server → no lock)
   useEffect(load, []);
   const submit = async () => {
-    if (!val || ok || busy || !qs) return;
+    if (!val || ok || busy || !qs || isLocked) return;
+    answers.current[i] = val; setVal('');
+    if (i + 1 < qs.length) { blip(560); setI(i + 1); return; }   // (no answer is checked until ALL are filled: nothing tells her which one is wrong)
     setBusy(true);
     try {
-      if (await lockCheck(i, val)) { blip(560); setVal(''); setBad(false); if (i + 1 >= qs.length) { setOk(true); blip(700); setTimeout(() => blip(880), 160); setTimeout(() => set({ intro: nextAfterLock() }), 2300); } else setI(i + 1); }
-      else { blip(200); setBad(true); setVal(''); setI(0); }
+      const r = await lockCheck(answers.current.slice(0, qs.length));
+      if (r.ok) { lockWrite({ n: 0, until: 0 }); setOk(true); blip(560); blip(700); setTimeout(() => blip(880), 160); setTimeout(() => set({ intro: nextAfterLock() }), 2300); }
+      else {
+        blip(200); const n = (r.locked ? MAX_TRIES : lockRead().n + 1), next = { n, until: n >= MAX_TRIES ? Date.now() + LOCK_HOURS * 3600e3 : 0 };
+        lockWrite(next); setLock(next); setBad(true); setI(0); answers.current = [];
+      }
     } catch { setErr(true); }
     setBusy(false);
   };
-  const press = (k: string) => { if (ok) return; blip(480); setBad(false); setVal(v => k === 'del' ? v.slice(0, -1) : k === 'clr' ? '' : v.length < 24 ? v + digitsOf(k) : v); };
+  const press = (k: string) => { if (ok || isLocked) return; blip(480); setBad(false); setVal(v => k === 'del' ? v.slice(0, -1) : k === 'clr' ? '' : v.length < 24 ? v + digitsOf(k) : v); };
   const subRef = useRef(submit); subRef.current = submit;
   useEffect(() => {   // a real keyboard works too (PC)
     const h = (e: KeyboardEvent) => { if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del'); else if (e.key === 'Enter') void subRef.current(); };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });
-  if (err) return <div className="gate intro-gate security"><div className="sec-unlocked"><p className="eyebrow">The lock can't be reached right now…</p><button className="sec-key go" onClick={() => { setErr(false); if (qs) setBusy(false); else load(); }}>Try again</button></div></div>;
+  if (err) return <div className="gate intro-gate security"><div className="sec-unlocked"><p className="eyebrow">The lock can't be reached right now…</p><button className="sec-key go" onClick={() => { setErr(false); if (qs) { setBusy(false); setI(0); answers.current = []; } else load(); }}>Try again</button></div></div>;
+  if (isLocked) return <div className="gate intro-gate security"><div className="sec-unlocked"><div className="sec-heart">🖕</div></div></div>;
   if (!qs) return <div className="gate intro-gate security"><div className="sec-unlocked"><div className="sec-heart">♥</div></div></div>;
   return (
     <div className="gate intro-gate security">
       {ok ? <div className="sec-unlocked"><div className="sec-heart">♥</div><p className="eyebrow">Unlocked… ♥</p></div> : <div className="sec-grid">
         <div className="sec-left">
-          <p className="eyebrow">{bad ? 'Not allowed… this world is only for one person. Try again.' : `A little secret · ${i + 1} of ${qs.length}`}</p>
+          <p className="eyebrow">{bad ? `Wrong Attempt.. Try Again. ${left} ${left === 1 ? 'try' : 'tries'} left.` : `A little query · ${i + 1} of ${qs.length}`}</p>
           <p className="sec-q">{qs[i]}</p>
           <div className={`sec-read${bad ? ' shake' : ''}`}>{val || <i>your answer (numbers)</i>}</div>
         </div>
         <div className="sec-pad">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clr', '0', 'del'].map(k => <button key={k} className={`sec-key${k.length > 1 ? ' fn' : ''}`} onClick={() => press(k)} aria-label={k}>{k === 'del' ? '⌫' : k === 'clr' ? 'C' : k}</button>)}
-          <button className="sec-key go" disabled={busy} onClick={() => void submit()}>{busy ? '…' : 'Unlock ♥'}</button>
+          <button className="sec-key go" disabled={busy} onClick={() => void submit()}>{busy ? '…' : i + 1 >= qs.length ? 'Unlock ♥' : 'Next ♥'}</button>
         </div>
       </div>}
     </div>

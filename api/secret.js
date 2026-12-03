@@ -34,7 +34,7 @@ function send(res, code, obj) { res.statusCode = code; res.setHeader('Content-Ty
 
 /* best-effort brake against guessing: max 3 WRONG full attempts per IP per hour (kept in memory of the running function; serverless may forget it, so the real limit is also
  * kept in the browser — see SecurityGate in Hud.tsx). */
-const MAX_TRIES = 4, WINDOW = 4800e3, fails = new Map();
+const MAX_TRIES = 3, WINDOW = 3600e3, fails = new Map();
 const ipOf = req => String(req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || req.socket?.remoteAddress || 'x').split(',')[0].trim();
 function blocked(ip) { const f = fails.get(ip); if (!f) return false; if (Date.now() - f.t > WINDOW) { fails.delete(ip); return false; } return f.n >= MAX_TRIES; }
 function fail(ip) { const f = fails.get(ip); if (!f || Date.now() - f.t > WINDOW) fails.set(ip, { n: 1, t: Date.now() }); else f.n++; if (fails.size > 500) fails.clear(); }

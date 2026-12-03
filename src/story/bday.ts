@@ -421,10 +421,10 @@ async function runJourney() {
   if (palaceReq) break travel;
   // → four more places on the long road to the palace (~36 s each)
   const STOPS: { id: string; subs: [number, string, number][] }[] = [
-    { id: 'lavender', subs: [[1000, 'Lavender… as far as the eye can see.', 4600], [12000, 'Golden light, purple fields… I could drive through this forever.', 5200], [25000, 'Breathe it in, my love — summer smells like you.', 4600]] },
+    { id: 'lavender', subs: [[1000, 'A mirror of a lake… and the whole sky inside it.', 4600], [12000, 'Look — the sun is melting into the water… I could drive through this forever.', 5200], [25000, 'Even the heart in the sky knows… it’s all for you.', 4600]] },
     { id: 'cliff', subs: [[1000, 'The sea at night… and a lighthouse watching over us.', 4800], [13000, 'Look — the moon is following us across the water.', 4800], [25000, 'If I could stop time, I’d stop it right here.', 4600]] },
     { id: 'village', subs: [[1000, 'A tiny village, wrapped in fairy lights…', 4600], [13000, 'Lanterns floating down the river… make a wish, my love.', 5000], [26000, 'Every window is warm… but none as warm as you.', 4600]] },
-    { id: 'wisteria', subs: [[1000, 'A tunnel of wisteria… they say lovers who pass through it never part.', 5400], [14000, 'Close your eyes for a second… feel the petals fall.', 4800], [26000, 'And that light at the end… is the valley, waiting for us.', 4800]] },
+    { id: 'wisteria', subs: [[1000, 'Snow, and the northern lights… the whole sky is dancing for us.', 5400], [14000, 'Look at the cabin light… that little warm window — that’s us, one day.', 4800], [26000, 'And beyond these mountains… the palace is waiting for us.', 4800]] },
   ];
   for (const st of STOPS) {
     await cut(st.id); if (skipReq) return; try { engineHum(0.7); driveWind(0.3); } catch { /* */ }

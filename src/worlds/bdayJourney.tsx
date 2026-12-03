@@ -167,12 +167,20 @@ function buildCarGeos() {
   return { slab, fenderF, fenderR, hood, trunk, tire, bF, bR, grille, cushion };
 }
 function plateTex() { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const x = cv.getContext('2d')!; x.fillStyle = '#f7f1df'; x.fillRect(0, 0, 256, 128); x.strokeStyle = '#7a2c34'; x.lineWidth = 6; x.strokeRect(6, 6, 244, 116); x.fillStyle = '#7a2c34'; x.font = 'italic 700 58px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('FOREVER', 128, 66); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t; }
+const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+/** Paint: the clear-coat (meshPhysicalMaterial) is by far the most expensive material on a phone; there the same colour is drawn with the plain standard material. */
+const PAINT_S = { color: PAINT.color, roughness: 0.28, metalness: 0.16 } as const;
+const PaintMat = () => (TOUCH ? <meshStandardMaterial {...PAINT_S} /> : <meshPhysicalMaterial {...PAINT} />);
+/** Wheels: spokes spinning at the real speed look like they turn BACKWARDS or flicker on a screen (the wagon-wheel effect, worse at 30 fps).
+ *  The shown turning speed is capped so that between two drawn frames a wheel never turns more than half the distance between two spokes. */
+const WHEEL_MAX = 6.5;   // rad/s shown
+const wheelStep = (st: { a: number; l: number }, dt: number) => { const d = CAR.spin - st.l; st.l = CAR.spin; st.a += Math.sign(d) * Math.min(Math.abs(d), WHEEL_MAX * Math.min(dt, 0.05)); return st.a; };
 export function Car() {
-  const g = useRef<THREE.Group>(null!), wl = useRef<THREE.Group[]>([]), fr = useRef<THREE.Group[]>([]), hl = useRef<THREE.MeshBasicMaterial[]>([]);
+  const g = useRef<THREE.Group>(null!), wl = useRef<THREE.Group[]>([]), fr = useRef<THREE.Group[]>([]), hl = useRef<THREE.MeshBasicMaterial[]>([]), ws = useRef({ a: 0, l: CAR.spin });
   const G = useMemo(() => CARG ?? (CARG = buildCarGeos()), []), plate = useMemo(() => plateTex(), []);
   useFrame((_, dt) => {
     if (!g.current) return; g.current.position.copy(CAR.pos); g.current.rotation.set(CAR.pitch, CAR.yaw, CAR.roll, 'YXZ');
-    wl.current.forEach(w => { if (w) w.rotation.x = CAR.spin; }); fr.current.forEach(w => { if (w) w.rotation.y = CAR.steer; });
+    { const a = wheelStep(ws.current, dt); wl.current.forEach(w => { if (w) w.rotation.x = a; }); } fr.current.forEach(w => { if (w) w.rotation.y = CAR.steer; });
     tickLamps(Math.min(dt, 0.05), hl.current, 0.25);
   });
   const trim = { color: '#7a5a3a', roughness: 0.45, metalness: 0.1 } as const;
@@ -184,9 +192,9 @@ export function Car() {
       <mesh position={[0, 0.36, 0]}><boxGeometry args={[1.5, 0.14, 4.0]} /><meshStandardMaterial color="#121214" roughness={0.9} /></mesh>
       {/* body: side panels, fenders, hood, boot lid */}
       {[-1, 1].map(sx => <group key={`b${sx}`}>
-        <mesh position={[sx * 0.84, 0, 0]} geometry={G.slab}><meshPhysicalMaterial {...PAINT} /></mesh>
-        <mesh position={[sx * 0.95, 0, 0]} geometry={G.fenderF}><meshPhysicalMaterial {...PAINT} /></mesh>
-        <mesh position={[sx * 0.95, 0, 0]} geometry={G.fenderR}><meshPhysicalMaterial {...PAINT} /></mesh>
+        <mesh position={[sx * 0.84, 0, 0]} geometry={G.slab}><PaintMat /></mesh>
+        <mesh position={[sx * 0.95, 0, 0]} geometry={G.fenderF}><PaintMat /></mesh>
+        <mesh position={[sx * 0.95, 0, 0]} geometry={G.fenderR}><PaintMat /></mesh>
         <mesh position={[sx * 0.915, 0.83, -0.02]} rotation={[0, 0, 0]}><boxGeometry args={[0.02, 0.014, 1.5]} /><meshStandardMaterial {...GOLDT} /></mesh>
         <mesh position={[sx * 0.9, 0.57, 0]}><boxGeometry args={[0.12, 0.03, 1.14]} /><meshStandardMaterial {...CHROME} /></mesh>
         <mesh position={[sx * 0.9, 0.95, -0.1]}><boxGeometry args={[0.025, 0.035, 0.2]} /><meshStandardMaterial {...CHROME} /></mesh>
@@ -194,8 +202,8 @@ export function Car() {
         <mesh position={[sx * 0.89, 0.78, -0.64]}><boxGeometry args={[0.012, 0.42, 0.012]} /><meshStandardMaterial color="#2a2a2a" /></mesh>
         <mesh position={[sx * 0.79, 0.93, 0.1]}><boxGeometry args={[0.1, 0.04, 1.1]} /><meshStandardMaterial {...LEATHER} /></mesh>
       </group>)}
-      <mesh position={[0, 0, 1.675]} geometry={G.hood}><meshPhysicalMaterial {...PAINT} /></mesh>
-      <mesh position={[0, 0, -1.41]} geometry={G.trunk}><meshPhysicalMaterial {...PAINT} /></mesh>
+      <mesh position={[0, 0, 1.675]} geometry={G.hood}><PaintMat /></mesh>
+      <mesh position={[0, 0, -1.41]} geometry={G.trunk}><PaintMat /></mesh>
       <mesh position={[0, 1.12, 2.05]}><boxGeometry args={[0.03, 0.012, 0.9]} /><meshStandardMaterial {...CHROME} /></mesh>
       <mesh position={[0, 1.13, 2.38]} rotation={[1.2, 0, 0]}><coneGeometry args={[0.04, 0.12, 6]} /><meshStandardMaterial {...CHROME} /></mesh>
       {/* nose: dark radiator opening, chrome grille, bumpers */}
@@ -249,7 +257,7 @@ export function Car() {
           {[-1, 1].map(f => <group key={f} position={[f * 0.152, 0, 0]} rotation={[0, f * PI / 2, 0]}>
             <mesh><ringGeometry args={[0.3, 0.385, 36]} /><meshStandardMaterial color="#f4f1e8" roughness={0.6} side={THREE.DoubleSide} /></mesh>
             <mesh position={[0, 0, -0.012]}><circleGeometry args={[0.3, 30]} /><meshStandardMaterial color="#cfd3da" metalness={0.5} roughness={0.35} emissive="#2d3138" emissiveIntensity={0.4} /></mesh>
-            {Array.from({ length: 12 }, (_, k) => <mesh key={k} position={[0, 0, 0.004]} rotation={[0, 0, (k * PI) / 12]}><boxGeometry args={[0.6, 0.009, 0.006]} /><meshStandardMaterial {...CHROME} /></mesh>)}
+            {Array.from({ length: 6 }, (_, k) => <mesh key={k} position={[0, 0, 0.004]} rotation={[0, 0, (k * PI) / 6]}><boxGeometry args={[0.6, 0.009, 0.006]} /><meshStandardMaterial {...CHROME} /></mesh>)}
             <mesh position={[0, 0, 0.012]} scale={[1, 1, 0.55]}><sphereGeometry args={[0.1, 16, 10]} /><meshStandardMaterial {...CHROME} /></mesh>
           </group>)}
         </group></group>)}
@@ -265,7 +273,7 @@ export const BIKE_SCALE = 1.25, BIKE_WHEEL = 0.345 * BIKE_SCALE;
 export const BIKE_BRAND = 'VELOCE', BIKE_MODEL = 'SUPERSPORT 1000', BIKE_NUM = '14';
 const mkTex = (w: number, h: number, draw: (x: CanvasRenderingContext2D) => void) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d')!; draw(x); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
 export function Bike() {
-  const g = useRef<THREE.Group>(null!), wl = useRef<THREE.Group[]>([]), fr = useRef<THREE.Group[]>([]), hl = useRef<THREE.MeshBasicMaterial[]>([]);
+  const g = useRef<THREE.Group>(null!), wl = useRef<THREE.Group[]>([]), fr = useRef<THREE.Group[]>([]), hl = useRef<THREE.MeshBasicMaterial[]>([]), ws = useRef({ a: 0, l: CAR.spin });
   const tex = useMemo(() => ({
     // lower fairing (white): the name, a thin model line under it and a crimson swoosh — reads front → back along the bike
     fair: mkTex(1024, 256, x => {
@@ -284,7 +292,7 @@ export function Bike() {
   }), []);
   useFrame((_, dt) => {
     if (!g.current) return; g.current.position.copy(CAR.pos); g.current.rotation.set(CAR.pitch, CAR.yaw, CAR.roll, 'YXZ');
-    wl.current.forEach(w => { if (w) w.rotation.x = CAR.spin; }); fr.current.forEach(w => { if (w) w.rotation.y = CAR.steer; });
+    { const a = wheelStep(ws.current, dt); wl.current.forEach(w => { if (w) w.rotation.x = a; }); } fr.current.forEach(w => { if (w) w.rotation.y = CAR.steer; });
     tickLamps(Math.min(dt, 0.05), hl.current, 0.35);
   });
   const red = { color: '#c8102e', roughness: 0.22, metalness: 0.45 }, pearl = { color: '#f2ede4', roughness: 0.3, metalness: 0.25 }, dark = { color: '#14141a', roughness: 0.5, metalness: 0.45 }, engine = { color: '#2b2c33', roughness: 0.45, metalness: 0.7 };

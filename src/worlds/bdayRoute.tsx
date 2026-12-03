@@ -5,6 +5,7 @@ import { CINE } from './anchors';
 import { rnd, pickOf, radialTex, stoneTex } from './hpUtil';
 import { makeCypress, makeRaceme, makeLavenderRow, makeFlowers } from './bdayShapes';
 import { PI, cl, sst, mix, SkyDome, StarDome, Cloud, PetalFall } from './bdayKit';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /* ================= the long road to the palace: FOUR MORE PLACES =================
  *  1 · the Lavender Valley at golden hour      2 · the moonlit Cliff Road with its lighthouse
@@ -92,69 +93,82 @@ function Glow({ pts, colors, size = 0.9, opacity = 1 }: { pts: Float32Array; col
   const tex = useMemo(() => radialTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), []);
   return <points frustumCulled={false}><bufferGeometry><bufferAttribute attach="attributes-position" count={pts.length / 3} array={pts} itemSize={3} />{colors && <bufferAttribute attach="attributes-color" count={colors.length / 3} array={colors} itemSize={3} />}</bufferGeometry><pointsMaterial map={tex} size={size} vertexColors={!!colors} color="#ffffff" transparent opacity={opacity} depthWrite={false} blending={THREE.AdditiveBlending} sizeAttenuation /></points>;
 }
-const RACEME = makeRaceme(), LROW = makeLavenderRow(), CYP = makeCypress(), POSY = makeFlowers();
+const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+/** ONE wisteria bunch = a hanging cone with a light-to-dark vertex gradient (10 triangles). The old bunch was 31 little rounded blobs (~620 triangles) × 2160 bunches = 1.3 MILLION triangles
+ *  drawn on every frame, even for the half of the tunnel behind the camera: that was the lag in the flower tunnel. Looks the same from the road, costs ~60x less. */
+function makeRacemeLite() {
+  const g = new THREE.ConeGeometry(0.9, 1, 6, 1, true); g.rotateX(Math.PI); g.translate(0, 0, 0);
+  const pos = g.attributes.position, col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) { const t = 0.5 - pos.getY(i), b = 0.78 + 0.22 * Math.min(1, Math.max(0, t)); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = b; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
+}
+const RACEME = makeRacemeLite(), LROW = makeLavenderRow(), CYP = makeCypress(), POSY = makeFlowers();
 const place = (m: THREE.InstancedMesh, i: number, d: THREE.Object3D) => { d.updateMatrix(); m.setMatrixAt(i, d.matrix); };
 const hide = (m: THREE.InstancedMesh, from: number, to: number, d: THREE.Object3D) => { for (let i = from; i < to; i++) { d.position.set(0, -999, 0); d.scale.setScalar(0.0001); place(m, i, d); } };
 const fin = (...ms: THREE.InstancedMesh[]) => ms.forEach(m => { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
 
 /* ========================================================================================================================
- *  1 · THE LAVENDER VALLEY — rows of lavender to the horizon at golden hour, cypress trees, a stone farmhouse, a windmill
+ *  1 · THE MIRROR LAKE AT SUNSET (scene id stays 'lavender') — a causeway road across a glass-still lake, a huge sun on the horizon with its glittering path,
+ *      lotus flowers on the water, lamps along the road, far violet mountains, and a giant heart of light floating over the water.
+ *      (It replaces the old lavender valley: 12,800 flower rows were drawn every frame and that was the stutter on phones. This one is ~40 draw calls and a few thousand triangles.)
  * ====================================================================================================================== */
-const hLav = (x: number, z: number) => {
-  const r = R_LAV.near(x, z), hills = (Math.sin(x * 0.018 + 1) * Math.cos(z * 0.013) + 0.6 * Math.sin(x * 0.034 + z * 0.021)) * 7, k = sst((r.d - 7) / 45);
-  return mix(r.y - 0.12, r.y + hills * k + Math.max(0, r.d - 130) * 0.1, k);
-};
-function Farmhouse({ x, z, y, yaw }: { x: number; z: number; y: number; yaw: number }) {
-  return (<group position={[x, y, z]} rotation={[0, yaw, 0]}>
-    <mesh position={[0, 2.4, 0]}><boxGeometry args={[11, 4.8, 7]} /><meshStandardMaterial color="#e8d8b8" roughness={0.95} /></mesh>
-    <mesh position={[0, 5.9, 0]} rotation={[0, PI / 4, 0]} scale={[1, 1, 0.66]}><coneGeometry args={[7.6, 3.2, 4]} /><meshStandardMaterial color="#b5542e" roughness={0.9} flatShading /></mesh>
-    <mesh position={[3.4, 6.6, 0.5]}><boxGeometry args={[1, 2.4, 1]} /><meshStandardMaterial color="#c9b896" /></mesh>
-    {[-3.3, 0, 3.3].map(wx => <group key={wx}><mesh position={[wx, 2.7, 3.55]}><planeGeometry args={[1.2, 1.5]} /><meshBasicMaterial color="#ffcf80" /></mesh><mesh position={[wx, 2.7, 3.6]}><planeGeometry args={[3.4, 3.4]} /><meshBasicMaterial map={radialTex('rgba(255,200,120,.8)')} transparent depthWrite={false} blending={THREE.AdditiveBlending} /></mesh></group>)}
-    <mesh position={[-1.4, 1.1, 3.56]}><boxGeometry args={[1.3, 2.2, 0.1]} /><meshStandardMaterial color="#6a4a2c" /></mesh>
-    {[[5.8, 0.5, 5], [7.2, 0.5, 4], [6.4, 1.4, 4.6]].map(([a, b, c], i) => <mesh key={i} position={[a, b, c]} rotation={[0, 0, PI / 2]}><cylinderGeometry args={[0.55, 0.55, 1.1, 14]} /><meshStandardMaterial color="#d8b860" roughness={1} /></mesh>)}
-    <mesh position={[0, 0.5, 6.4]}><boxGeometry args={[22, 1, 0.5]} /><meshStandardMaterial color="#a8a090" roughness={1} /></mesh>
-  </group>);
-}
-function Windmill({ x, z, y }: { x: number; z: number; y: number }) {
-  const blades = useRef<THREE.Group>(null!);
-  useFrame(({ clock }) => { if (blades.current) blades.current.rotation.z = clock.elapsedTime * 0.45; });
-  return (<group position={[x, y, z]} rotation={[0, 0.7, 0]}>
-    <mesh position={[0, 7, 0]}><cylinderGeometry args={[1.5, 2.6, 14, 14]} /><meshStandardMaterial color="#efe4cc" roughness={0.95} /></mesh>
-    <mesh position={[0, 15.2, 0]}><coneGeometry args={[2.1, 2.6, 14]} /><meshStandardMaterial color="#8a4a2c" /></mesh>
-    <group ref={blades} position={[0, 13, 2.2]}>{[0, 1, 2, 3].map(k => <group key={k} rotation={[0, 0, k * PI / 2]}><mesh position={[0, 4.6, 0]}><boxGeometry args={[0.35, 9.2, 0.1]} /><meshStandardMaterial color="#6a4a2c" /></mesh><mesh position={[0.9, 5.6, 0]}><boxGeometry args={[1.4, 6, 0.06]} /><meshStandardMaterial color="#f4ecd8" /></mesh></group>)}<mesh><sphereGeometry args={[0.5, 10, 8]} /><meshStandardMaterial color="#3a2a1c" /></mesh></group>
-  </group>);
-}
+const WATER_Y = -0.9;
+const hLav = (x: number, z: number) => { const r = R_LAV.near(x, z); return mix(r.y - 0.12, -2.6, sst((r.d - 5.2) / 6)); };   // the road is a raised causeway: the ground falls away under the water on both sides
 export function LavenderWorld() {
-  const rowsA = useRef<THREE.InstancedMesh>(null!), rowsB = useRef<THREE.InstancedMesh>(null!), cyp = useRef<THREE.InstancedMesh>(null!), tuft = useRef<THREE.InstancedMesh>(null!);
-  const NR = 6400, NC = 90, NT = 500;
-  const fh = useMemo(() => { const v = new THREE.Vector3(); R_LAV.frame(R_LAV.len * 0.33, 34, v); const a = { x: v.x, z: v.z, y: hLav(v.x, v.z) }; const r = R_LAV.near(a.x, a.z); void r; const q = new THREE.Vector3(); R_LAV.frame(R_LAV.len * 0.33, 0, q); const wv = new THREE.Vector3(); R_LAV.frame(R_LAV.len * 0.64, -78, wv); return { a, yawA: Math.atan2(q.x - a.x, q.z - a.z), w: { x: wv.x, z: wv.z, y: hLav(wv.x, wv.z) } }; }, []);
-  useEffect(() => {
-    const d = new THREE.Object3D(), c = new THREE.Color(), v = new THREE.Vector3(), t = new THREE.Vector3(); let k = 0;
-    for (const side of [-1, 1]) for (let o = 10.5; o <= 72 && k < NR - 80; o += 2.7) for (let s = 2; s < R_LAV.len - 4 && k < NR - 80; s += 4.3) {
-      if (Math.random() < 0.05) continue; R_LAV.frame(s, side * o, v); R_LAV.at(s, rtop, t); const x = v.x, z = v.z, y = hLav(x, z), yaw = Math.atan2(t.x, t.z), L = 3.6 + Math.random() * 0.8;
-      d.position.set(x, y + 0.02, z); d.rotation.set(0, yaw, 0); d.scale.set(2.0, 1.0, L); place(rowsA.current, k, d); c.setHSL(0.74 + rnd(-0.035, 0.035), rnd(0.55, 0.8), rnd(0.5, 0.66)); rowsA.current.setColorAt(k, c);
-      d.position.set(x, y + 0.1, z); d.scale.set(2.1, 0.3, L * 0.98); place(rowsB.current, k, d); c.setHSL(0.27 + rnd(-0.02, 0.02), 0.35, rnd(0.22, 0.32)); rowsB.current.setColorAt(k, c); k++;
-    }
-    hide(rowsA.current, k, NR, d); hide(rowsB.current, k, NR, d);
-    for (let i = 0; i < NC; i++) { const side = Math.random() < 0.5 ? -1 : 1, s = rnd(0, R_LAV.len); R_LAV.frame(s, side * rnd(13, 95), v); const h = rnd(5, 9), y = hLav(v.x, v.z); d.position.set(v.x, y + h / 2, v.z); d.rotation.set(0, 0, 0); d.scale.set(rnd(0.5, 0.75), h, rnd(0.5, 0.75)); place(cyp.current, i, d); c.setHSL(0.36 + rnd(-0.02, 0.02), 0.45, rnd(0.17, 0.27)); cyp.current.setColorAt(i, c); }
-    for (let i = 0; i < NT; i++) { const side = Math.random() < 0.5 ? -1 : 1, s = rnd(0, R_LAV.len); R_LAV.frame(s, side * rnd(4.4, 7.4), v); const y = hLav(v.x, v.z); d.position.set(v.x, y, v.z); d.rotation.set(0, rnd(0, 6), 0); d.scale.setScalar(rnd(0.3, 0.55)); place(tuft.current, i, d); c.setHSL(pickOf([0.0, 0.08, 0.13, 0.9, 0.75, 0.58]) + rnd(-0.02, 0.02), 0.75, rnd(0.62, 0.78)); tuft.current.setColorAt(i, c); }
-    fin(rowsA.current, rowsB.current, cyp.current, tuft.current);
+  const lot = useRef<THREE.InstancedMesh>(null!), mtn = useRef<THREE.InstancedMesh>(null!), post = useRef<THREE.InstancedMesh>(null!), spark = useRef<THREE.Texture>(null!);
+  const NLo = TOUCH ? 90 : 160, NM = 16, NP = 26;
+  const tex = useMemo(() => {
+    const mk = (w: number, h: number, f: (x: CanvasRenderingContext2D) => void) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')!); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+    const water = mk(4, 256, x => { const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#ffd2a0'); g.addColorStop(0.35, '#f08aa4'); g.addColorStop(0.75, '#a2569a'); g.addColorStop(1, '#5a3a86'); x.fillStyle = g; x.fillRect(0, 0, 4, 256); });
+    const glit = mk(128, 512, x => { for (let i = 0; i < 520; i++) { const px = 64 + (Math.random() + Math.random() + Math.random() - 1.5) * 34 * (1 - (i % 7) / 14), py = Math.random() * 512, a = 0.25 + Math.random() * 0.7, r = 0.8 + Math.random() * 2.2; x.fillStyle = `rgba(255,236,190,${a})`; x.beginPath(); x.ellipse(px, py, r * 2.4, r * 0.7, 0, 0, 7); x.fill(); } });
+    glit.wrapT = THREE.RepeatWrapping; return { water, glit };
   }, []);
+  const lamps = useMemo(() => { const o: number[] = [], col: number[] = [], v = new THREE.Vector3(), c = new THREE.Color('#ffd49a'); for (let i = 0; i < NP; i++) { R_LAV.frame(14 + i * 21, 4.3, v); o.push(v.x, v.y + 3.3, v.z); col.push(c.r, c.g, c.b); } return { p: new Float32Array(o), c: new Float32Array(col) }; }, []);
+  const heart = useMemo(() => {
+    const v = new THREE.Vector3(); R_LAV.frame(R_LAV.len * 0.5, -62, v); const cx = v.x, cz = v.z, up: number[] = [], upC: number[] = [], dn: number[] = [], dnC: number[] = [], c = new THREE.Color();
+    const N = TOUCH ? 70 : 110, K = 1.5, Y0 = 34;
+    for (let i = 0; i < N; i++) {
+      const t = (i / N) * PI * 2, hx = 16 * Math.pow(Math.sin(t), 3), hy = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+      up.push(cx + hx * K, Y0 + hy * K, cz); c.setHSL(0.94 + 0.03 * Math.sin(i), 0.9, 0.68); upC.push(c.r, c.g, c.b);
+      dn.push(cx + hx * K, 2 * WATER_Y - (Y0 + hy * K), cz); dnC.push(c.r * 0.38, c.g * 0.38, c.b * 0.38);   // its reflection in the lake
+    }
+    return { p: new Float32Array(up), c: new Float32Array(upC) };
+  }, []);
+  useEffect(() => {
+    const d = new THREE.Object3D(), c = new THREE.Color(), v = new THREE.Vector3();
+    for (let i = 0; i < NLo; i++) {   // lotus flowers and pads on the water
+      const side = Math.random() < 0.5 ? -1 : 1; R_LAV.frame(rnd(0, R_LAV.len), side * rnd(10.5, 70), v);
+      d.position.set(v.x, WATER_Y + 0.04, v.z); d.rotation.set(0, rnd(0, 6), 0); d.scale.setScalar(rnd(0.7, 1.7)); d.updateMatrix(); lot.current.setMatrixAt(i, d.matrix);
+      if (Math.random() < 0.45) c.set(pickOf(['#ffb3d1', '#fff0f6', '#ff8fb8', '#ffd6e8'])); else c.set(pickOf(['#4f7f4a', '#5f9a58', '#3f6f46']));
+      lot.current.setColorAt(i, c);
+    }
+    for (let i = 0; i < NM; i++) {   // far violet mountains: soft silhouettes in the haze
+      const a = rnd(-1, 1), x = a * 1000, z = -rnd(760, 1000), h = rnd(50, 150);
+      d.position.set(x, WATER_Y + h * 0.4, z); d.rotation.set(0, rnd(0, 3), 0); d.scale.set(rnd(130, 260), h, rnd(90, 140)); d.updateMatrix(); mtn.current.setMatrixAt(i, d.matrix);
+      c.setHSL(0.76 + rnd(-0.03, 0.03), 0.35, rnd(0.34, 0.5)); mtn.current.setColorAt(i, c);
+    }
+    for (let i = 0; i < NP; i++) { R_LAV.frame(14 + i * 21, 4.3, v); d.position.set(v.x, v.y + 1.6, v.z); d.rotation.set(0, 0, 0); d.scale.set(0.1, 3.2, 0.1); d.updateMatrix(); post.current.setMatrixAt(i, d.matrix); }
+    fin(lot.current, mtn.current, post.current);
+  }, []);
+  useFrame(({ clock }) => { tex.glit.offset.y = (clock.elapsedTime * 0.03) % 1; });   // the glitter slowly drifts across the water
+  void spark;
   return (<>
-    <SkyDome top="#6a7fd0" mid="#ffb27a" bot="#ffe0b0" />
-    <mesh position={[-140, 60, -1000]}><planeGeometry args={[1100, 620]} /><meshBasicMaterial map={radialTex('rgba(255,225,160,1)', 'rgba(255,150,70,0)')} transparent depthWrite={false} blending={THREE.AdditiveBlending} fog={false} /></mesh>
-    <mesh position={[-140, 46, -1010]}><sphereGeometry args={[34, 20, 14]} /><meshBasicMaterial color="#fff2cc" fog={false} /></mesh>
-    <Ground cx={0} cz={-230} w={900} l={1000} sx={130} sz={150} h={hLav} col={(x, y, z, c) => { const r = R_LAV.near(x, z); c.set('#86a04a').lerp(new THREE.Color('#b9a85a'), cl(0.5 + 0.5 * Math.sin(x * 0.05) * Math.cos(z * 0.04))); c.lerp(new THREE.Color('#6f8a3c'), sst((r.d - 70) / 120)); c.offsetHSL(0, 0, Math.sin(x * 0.3) * Math.cos(z * 0.27) * 0.02); }} />
-    <RoadStrip route={R_LAV} width={7} color="#4a4540" dash="#f0e6c0" />
-    <instancedMesh ref={rowsA} args={[undefined, undefined, NR]} frustumCulled={false}><primitive object={LROW} attach="geometry" /><meshStandardMaterial vertexColors roughness={0.85} emissive="#2a1040" emissiveIntensity={0.18} /></instancedMesh>
-    <instancedMesh ref={rowsB} args={[undefined, undefined, NR]} frustumCulled={false}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial roughness={0.95} /></instancedMesh>
-    <instancedMesh ref={cyp} args={[undefined, undefined, NC]} frustumCulled={false}><primitive object={CYP} attach="geometry" /><meshStandardMaterial vertexColors roughness={1} /></instancedMesh>
-    <instancedMesh ref={tuft} args={[undefined, undefined, NT]} frustumCulled={false}><primitive object={POSY} attach="geometry" /><meshStandardMaterial vertexColors roughness={1} /></instancedMesh>
-    <Farmhouse x={fh.a.x} z={fh.a.z} y={fh.a.y} yaw={fh.yawA} />
-    <Windmill x={fh.w.x} z={fh.w.z} y={fh.w.y} />
-    {Array.from({ length: 9 }, (_, i) => <Cloud key={i} p={[rnd(-420, 420), rnd(120, 230), rnd(-900, -200)]} s={rnd(14, 26)} color="#ffd9c0" opacity={0.7} />)}
-    <Drift n={150} color="#ffe2a0" size={0.5} box={[34, 9, 34]} rise={0.12} />
-    <Drift n={70} color="#e6b8ff" size={0.45} box={[26, 5, 26]} rise={0.06} />
+    <SkyDome top="#4a3a9a" mid="#ff8aa0" bot="#ffc890" />
+    <mesh position={[-140, 60, -1000]}><planeGeometry args={[1100, 620]} /><meshBasicMaterial map={radialTex('rgba(255,225,160,1)', 'rgba(255,120,110,0)')} transparent depthWrite={false} blending={THREE.AdditiveBlending} fog={false} /></mesh>
+    <mesh position={[-140, 40, -1010]}><sphereGeometry args={[40, 20, 14]} /><meshBasicMaterial color="#fff2cc" fog={false} /></mesh>
+    <instancedMesh ref={mtn} args={[undefined, undefined, NM]} frustumCulled={false}><coneGeometry args={[1, 1, 5, 1]} /><meshBasicMaterial /></instancedMesh>
+    {/* the lake */}
+    <mesh rotation={[-PI / 2, 0, 0]} position={[0, WATER_Y, -900]}><planeGeometry args={[3400, 2400]} /><meshBasicMaterial map={tex.water} /></mesh>
+    <mesh rotation={[-PI / 2, 0, 0.1]} position={[-120, WATER_Y + 0.06, -520]}><planeGeometry args={[120, 1100]} /><meshBasicMaterial map={tex.glit} transparent depthWrite={false} blending={THREE.AdditiveBlending} fog={false} /></mesh>
+    <Ground cx={0} cz={-230} w={150} l={700} sx={60} sz={140} h={hLav} col={(x, y, z, c) => { const r = R_LAV.near(x, z); c.set('#9ab868').lerp(new THREE.Color('#dcc08e'), sst((r.d - 6) / 3)).lerp(new THREE.Color('#6a6a8a'), sst((r.d - 9.5) / 3)); }} />
+    <RoadStrip route={R_LAV} width={7} color="#4a4048" dash="#f0e6c0" />
+    <instancedMesh ref={lot} args={[undefined, undefined, NLo]} frustumCulled={false} rotation={[0, 0, 0]}><circleGeometry args={[0.6, 8]} onUpdate={g => g.rotateX(-PI / 2)} /><meshBasicMaterial side={THREE.DoubleSide} /></instancedMesh>
+    <instancedMesh ref={post} args={[undefined, undefined, NP]} frustumCulled={false}><cylinderGeometry args={[1, 1, 1, 5]} /><meshStandardMaterial color="#3a2a30" roughness={0.8} /></instancedMesh>
+    <Glow pts={lamps.p} colors={lamps.c} size={2.4} />
+    <Glow pts={heart.p} colors={heart.c} size={TOUCH ? 3.2 : 2.6} />
+    {Array.from({ length: 7 }, (_, i) => <Cloud key={i} p={[rnd(-520, 520), rnd(110, 210), rnd(-950, -300)]} s={rnd(16, 28)} color="#ffc4cc" opacity={0.65} />)}
+    <Drift n={TOUCH ? 50 : 110} color="#ffd9a0" size={0.5} box={[34, 9, 34]} rise={0.12} />
+    <Drift n={TOUCH ? 24 : 60} color="#ffb8d8" size={0.45} box={[26, 5, 26]} rise={0.06} />
   </>);
 }
 
@@ -279,46 +293,70 @@ export function VillageWorld() {
 }
 
 /* ========================================================================================================================
- *  4 · THE WISTERIA TUNNEL — a long arched tunnel of hanging wisteria and fallen petals, light shafts, dawn waiting at the far end
+ *  4 · THE AURORA SNOW PASS (scene id stays 'wisteria') — a quiet road through fresh snow under dancing northern lights: snowy pines, glowing ice crystals,
+ *      far white peaks, a warm little cabin, falling snow and a sky full of stars.
+ *      (It replaces the wisteria tunnel: 2,160 flower bunches × ~620 triangles were drawn every frame. This scene is ~35 draw calls and ~25k triangles.)
  * ====================================================================================================================== */
-const hWis = (x: number, z: number) => { const r = R_WIS.near(x, z), k = sst((r.d - 7) / 35); return mix(r.y - 0.1, 0.4 * Math.sin(x * 0.05 + z * 0.03) + 1.2 * k * Math.cos(z * 0.02 + x * 0.015), k); };
-export const WIS_TUNNEL: [number, number] = [40, 400];   // the tunnel ends well before the stop does: the last seconds are the golden light outside it
+const hWis = (x: number, z: number) => { const r = R_WIS.near(x, z), k = sst((r.d - 6) / 30); return mix(r.y - 0.1, 0.5 * Math.sin(x * 0.05 + z * 0.03) + 2.2 * k * Math.cos(z * 0.02 + x * 0.015) + 0.02 * Math.max(0, r.d - 60), k); };
+function makePine(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [], tones: [number, number, number][] = [[0.07, 0.2, 0.2], [0.12, 0.3, 0.28], [0.85, 0.92, 0.98]];   // dark teal-green, lighter, snow on top
+  [[2.0, 3.2, 1.6], [1.55, 2.8, 3.4], [1.0, 2.4, 5.0]].forEach(([r, h, y], i) => {
+    const g = new THREE.ConeGeometry(r, h, 6, 1); g.translate(0, y, 0); const n = g.attributes.position.count, col = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) col.set(tones[i], k * 3); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); parts.push(g);
+  });
+  const trunk = new THREE.CylinderGeometry(0.25, 0.3, 1.6, 5); trunk.translate(0, 0.8, 0); { const n = trunk.attributes.position.count, col = new Float32Array(n * 3); for (let k = 0; k < n; k++) col.set([0.25, 0.16, 0.12], k * 3); trunk.setAttribute('color', new THREE.BufferAttribute(col, 3)); parts.push(trunk); }
+  return mergeGeometries(parts.map(g => g.toNonIndexed()))!;
+}
+const PINE = makePine();
 export function WisteriaWorld() {
-  const arch = useRef<THREE.InstancedMesh>(null!), leaf = useRef<THREE.InstancedMesh>(null!), rac = useRef<THREE.InstancedMesh>(null!), pet = useRef<THREE.InstancedMesh>(null!), shaft = useRef<THREE.InstancedMesh>(null!);
-  const NA = 80, NL = NA * 9, NRc = NL * 3, NPt = 1100, NS = 26;
-  const bulbs = useMemo(() => { const o: number[] = [], col: number[] = [], c = new THREE.Color(), v = new THREE.Vector3(), t = new THREE.Vector3(); for (let s = WIS_TUNNEL[0]; s < WIS_TUNNEL[1]; s += 6) { R_WIS.at(s, v, t); const l = Math.hypot(t.x, t.z) || 1, rx = t.z / l, rz = -t.x / l; for (let k = 0; k < 7; k++) { const a = PI * (0.08 + 0.84 * k / 6), r = 5.3; o.push(v.x + rx * Math.cos(a) * r, v.y + Math.sin(a) * r - 0.1, v.z + rz * Math.cos(a) * r); c.set(pickOf(['#fff2c8', '#ffd9f0', '#ffe8a8', '#fff8f0'])); col.push(c.r, c.g, c.b); } } return { p: new Float32Array(o), c: new Float32Array(col) }; }, []);
-  useEffect(() => {
-    const d = new THREE.Object3D(), c = new THREE.Color(), v = new THREE.Vector3(), t = new THREE.Vector3(); let a = 0, l = 0, r = 0;
-    for (let s = WIS_TUNNEL[0]; s < WIS_TUNNEL[1] && a < NA; s += 6, a++) {
-      R_WIS.at(s, v, t); const yaw = Math.atan2(t.x, t.z), cx = Math.cos(yaw), sx = Math.sin(yaw);
-      d.position.set(v.x, v.y, v.z); d.rotation.set(0, yaw, 0); d.scale.set(1, 1, 1); place(arch.current, a, d);
-      for (let k = 0; k < 9; k++) {
-        const th = PI * (0.03 + 0.94 * k / 8) + rnd(-0.08, 0.08), rr = 5.5 + rnd(-0.3, 0.5), lx = Math.cos(th) * rr, ly = Math.sin(th) * rr, jz = rnd(-2.4, 2.4);
-        const px = v.x + cx * lx + sx * jz, py = v.y + ly - 0.1, pz = v.z - sx * lx + cx * jz;   // (local x → world right, local z → world forward)
-        d.position.set(px, py, pz); d.rotation.set(0, rnd(0, 6), 0); d.scale.set(rnd(1.5, 2.3), rnd(0.5, 0.9), rnd(1.5, 2.3)); place(leaf.current, l, d); c.setHSL(0.3 + rnd(-0.03, 0.03), rnd(0.4, 0.55), rnd(0.28, 0.42)); leaf.current.setColorAt(l, c); l++;
-        for (let q = 0; q < 3; q++) { const h = rnd(1.1, 2.7), ox = rnd(-0.7, 0.7), oz = rnd(-0.7, 0.7); d.position.set(px + ox, py - 0.5 - h / 2, pz + oz); d.rotation.set(0, 0, 0); d.scale.set(rnd(0.18, 0.3), h, rnd(0.18, 0.3)); place(rac.current, r, d); c.setHSL(pickOf([0.74, 0.78, 0.84, 0.9, 0.72]), rnd(0.35, 0.7), rnd(0.62, 0.82)); rac.current.setColorAt(r, c); r++; }
-      }
-    }
-    hide(arch.current, a, NA, d); hide(leaf.current, l, NL, d); hide(rac.current, r, NRc, d);
-    for (let i = 0; i < NPt; i++) { R_WIS.frame(rnd(0, R_WIS.len), rnd(-7.5, 7.5), v); d.position.set(v.x, v.y + 0.11, v.z); d.rotation.set(-PI / 2, 0, rnd(0, 6)); d.scale.setScalar(rnd(0.12, 0.26)); place(pet.current, i, d); c.set(pickOf(['#f6d6ee', '#ffffff', '#e2c8f6', '#ffd9e6'])); pet.current.setColorAt(i, c); }
-    for (let i = 0; i < NS; i++) { R_WIS.at(rnd(WIS_TUNNEL[0] + 10, WIS_TUNNEL[1] - 10), v, t); d.position.set(v.x + rnd(-2.6, 2.6), v.y + 4.4, v.z + rnd(-2, 2)); d.rotation.set(0, rnd(0, 6), rnd(-0.3, 0.3)); d.scale.set(rnd(0.8, 1.8), 9.5, 1); place(shaft.current, i, d); }
-    fin(arch.current, leaf.current, rac.current, pet.current, shaft.current);
+  const pine = useRef<THREE.InstancedMesh>(null!), peak = useRef<THREE.InstancedMesh>(null!), ice = useRef<THREE.InstancedMesh>(null!), post = useRef<THREE.InstancedMesh>(null!);
+  const NT = TOUCH ? 170 : 300, NPk = 14, NI = TOUCH ? 40 : 70, NP = 24;
+  const aur = useMemo(() => {
+    const mk = (hue: number[]) => {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d')!;
+      for (let i = 0; i < 512; i += 2) { const a = 0.2 + 0.8 * Math.pow(0.5 + 0.5 * Math.sin(i * 0.045 + Math.sin(i * 0.013) * 3), 1.6), g = x.createLinearGradient(0, 0, 0, 256), h = hue[(i >> 5) % hue.length];
+        g.addColorStop(0, `hsla(${h + 40},90%,60%,0)`); g.addColorStop(0.45, `hsla(${h},95%,62%,${0.5 * a})`); g.addColorStop(0.8, `hsla(${h - 20},95%,70%,${0.85 * a})`); g.addColorStop(1, `hsla(${h - 20},95%,70%,0)`); x.fillStyle = g; x.fillRect(i, 0, 2, 256); }
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; return t;
+    };
+    return [mk([140, 150, 165]), mk([280, 160, 300])];
   }, []);
-  const end = useMemo(() => { const v = new THREE.Vector3(), t = new THREE.Vector3(); R_WIS.at(WIS_TUNNEL[1] + 6, v, t); return v; }, []);
+  const lamps = useMemo(() => { const o: number[] = [], col: number[] = [], v = new THREE.Vector3(), c = new THREE.Color('#ffd49a'); for (let i = 0; i < NP; i++) { R_WIS.frame(14 + i * 23, 4.4, v); o.push(v.x, v.y + 3.2, v.z); col.push(c.r, c.g, c.b); } return { p: new Float32Array(o), c: new Float32Array(col) }; }, []);
+  const crystals = useMemo(() => { const o: number[] = [], col: number[] = [], v = new THREE.Vector3(), c = new THREE.Color(); for (let i = 0; i < NI; i++) { const side = i % 2 ? 1 : -1; R_WIS.frame(rnd(10, R_WIS.len - 10), side * rnd(6, 26), v); o.push(v.x, hWis(v.x, v.z) + rnd(0.9, 2.4), v.z); c.set(pickOf(['#8ae8ff', '#b9a4ff', '#9affd8', '#d8f4ff'])); col.push(c.r, c.g, c.b); } return { p: new Float32Array(o), c: new Float32Array(col) }; }, []);
+  const cabin = useMemo(() => { const v = new THREE.Vector3(); R_WIS.frame(R_WIS.len * 0.42, 17, v); return { x: v.x, z: v.z, y: hWis(v.x, v.z) }; }, []);
+  useEffect(() => {
+    const d = new THREE.Object3D(), c = new THREE.Color(), v = new THREE.Vector3();
+    for (let i = 0; i < NT; i++) {
+      const side = Math.random() < 0.5 ? -1 : 1, s = rnd(0, R_WIS.len); R_WIS.frame(s, side * rnd(9, 120), v); if (Math.hypot(v.x - cabin.x, v.z - cabin.z) < 9) { d.scale.setScalar(0.0001); d.position.set(0, -999, 0); d.updateMatrix(); pine.current.setMatrixAt(i, d.matrix); continue; }
+      d.position.set(v.x, hWis(v.x, v.z) - 0.1, v.z); d.rotation.set(0, rnd(0, 6), 0); d.scale.setScalar(rnd(0.8, 1.9)); d.updateMatrix(); pine.current.setMatrixAt(i, d.matrix); c.setHSL(rnd(0.38, 0.5), 0.12, rnd(0.82, 1)); pine.current.setColorAt(i, c);
+    }
+    for (let i = 0; i < NPk; i++) { const x = rnd(-1, 1) * 1000, z = -rnd(760, 1000), h = rnd(80, 220); d.position.set(x, h * 0.42, z); d.rotation.set(0, rnd(0, 3), 0); d.scale.set(rnd(150, 300), h, rnd(110, 170)); d.updateMatrix(); peak.current.setMatrixAt(i, d.matrix); c.setHSL(0.6 + rnd(-0.02, 0.03), 0.3, rnd(0.62, 0.82)); peak.current.setColorAt(i, c); }
+    for (let i = 0; i < NI; i++) { d.position.set(crystals.p[i * 3], crystals.p[i * 3 + 1], crystals.p[i * 3 + 2]); d.rotation.set(0, rnd(0, 6), rnd(-0.2, 0.2)); d.scale.set(0.25, rnd(0.7, 1.4), 0.25); d.updateMatrix(); ice.current.setMatrixAt(i, d.matrix); c.setRGB(crystals.c[i * 3], crystals.c[i * 3 + 1], crystals.c[i * 3 + 2]); ice.current.setColorAt(i, c); }
+    for (let i = 0; i < NP; i++) { R_WIS.frame(14 + i * 23, 4.4, v); d.position.set(v.x, v.y + 1.55, v.z); d.rotation.set(0, 0, 0); d.scale.set(0.1, 3.1, 0.1); d.updateMatrix(); post.current.setMatrixAt(i, d.matrix); }
+    fin(pine.current, peak.current, ice.current, post.current);
+  }, []);
+  useFrame(({ clock }) => { const T = clock.elapsedTime; aur[0].offset.x = (T * 0.012) % 1; aur[1].offset.x = (-T * 0.009) % 1; });   // the northern lights slowly ripple (a texture slide: free)
   return (<>
-    <SkyDome top="#ffc8d8" mid="#ffe0c8" bot="#fff4e0" />
-    <mesh position={[0, 30, -1000]}><planeGeometry args={[1100, 600]} /><meshBasicMaterial map={radialTex('rgba(255,236,190,1)', 'rgba(255,170,120,0)')} transparent depthWrite={false} blending={THREE.AdditiveBlending} fog={false} /></mesh>
-    <Ground cx={0} cz={-270} w={800} l={1000} sx={110} sz={140} h={hWis} col={(x, y, z, c) => { const r = R_WIS.near(x, z); c.set('#7fa05a').lerp(new THREE.Color('#9ab870'), cl(0.5 + 0.5 * Math.sin(x * 0.05) * Math.cos(z * 0.04))); c.lerp(new THREE.Color('#d8c8d8'), (r.d < 12 ? 0.35 : 0) * cl(1 - r.d / 12)); }} />
-    <RoadStrip route={R_WIS} width={7} color="#5a5058" dash="" />
-    <instancedMesh ref={arch} args={[undefined, undefined, NA]} frustumCulled={false}><torusGeometry args={[5.5, 0.2, 6, 22, PI]} /><meshStandardMaterial color="#4a3a30" roughness={1} /></instancedMesh>
-    <instancedMesh ref={leaf} args={[undefined, undefined, NL]} frustumCulled={false}><icosahedronGeometry args={[1, 0]} /><meshStandardMaterial roughness={1} flatShading /></instancedMesh>
-    <instancedMesh ref={rac} args={[undefined, undefined, NRc]} frustumCulled={false}><primitive object={RACEME} attach="geometry" /><meshStandardMaterial vertexColors roughness={0.8} emissive="#3a1a4a" emissiveIntensity={0.25} /></instancedMesh>
-    <instancedMesh ref={pet} args={[undefined, undefined, NPt]} frustumCulled={false}><planeGeometry args={[1, 1]} /><meshBasicMaterial side={THREE.DoubleSide} /></instancedMesh>
-    <instancedMesh ref={shaft} args={[undefined, undefined, NS]} frustumCulled={false}><planeGeometry args={[1, 1]} /><meshBasicMaterial map={radialTex('rgba(255,244,210,.55)', 'rgba(255,244,210,0)')} transparent depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} fog={false} /></instancedMesh>
-    <Glow pts={bulbs.p} colors={bulbs.c} size={1.2} />
-    <mesh position={[end.x, 5, end.z]}><planeGeometry args={[34, 24]} /><meshBasicMaterial map={radialTex('rgba(255,248,224,1)', 'rgba(255,236,190,0)')} transparent depthWrite={false} blending={THREE.AdditiveBlending} fog={false} /></mesh>
-    <Drift n={120} color="#ffe6f6" size={0.5} box={[16, 9, 40]} rise={0.05} />
-    <PetalFall n={220} palette={['#f6d6ee', '#e2c8f6', '#ffffff', '#ffd9e6', '#cdb4f0']} size={0.14} box={[12, 9, 24]} speed={0.9} fx="petals" />
+    <SkyDome top="#04081e" mid="#0a2a4a" bot="#1c6070" />
+    <StarDome moon={false} />
+    <mesh position={[60, 210, -760]} rotation={[0.15, 0, 0]}><planeGeometry args={[1500, 330]} /><meshBasicMaterial map={aur[0]} transparent depthWrite={false} blending={THREE.AdditiveBlending} fog={false} side={THREE.DoubleSide} opacity={0.95} /></mesh>
+    <mesh position={[-420, 250, -620]} rotation={[0.1, 0.5, 0]}><planeGeometry args={[1000, 300]} /><meshBasicMaterial map={aur[1]} transparent depthWrite={false} blending={THREE.AdditiveBlending} fog={false} side={THREE.DoubleSide} opacity={0.8} /></mesh>
+    <instancedMesh ref={peak} args={[undefined, undefined, NPk]} frustumCulled={false}><coneGeometry args={[1, 1, 5, 1]} /><meshBasicMaterial /></instancedMesh>
+    <Ground cx={0} cz={-300} w={520} l={900} sx={70} sz={130} h={hWis} col={(x, y, z, c) => { const r = R_WIS.near(x, z); c.set('#e8f2ff').lerp(new THREE.Color('#bcd2ee'), cl(0.5 + 0.5 * Math.sin(x * 0.06) * Math.cos(z * 0.05))).lerp(new THREE.Color('#9db8dc'), sst((r.d - 40) / 100)); }} />
+    <RoadStrip route={R_WIS} width={7} color="#5a6a86" dash="#e8f0ff" />
+    <instancedMesh ref={pine} args={[PINE, undefined, NT]} frustumCulled={false}><meshStandardMaterial vertexColors roughness={0.95} flatShading /></instancedMesh>
+    <instancedMesh ref={ice} args={[undefined, undefined, NI]} frustumCulled={false}><octahedronGeometry args={[1, 0]} /><meshBasicMaterial /></instancedMesh>
+    <Glow pts={crystals.p} colors={crystals.c} size={2.4} />
+    <instancedMesh ref={post} args={[undefined, undefined, NP]} frustumCulled={false}><cylinderGeometry args={[1, 1, 1, 5]} /><meshStandardMaterial color="#2a2a34" roughness={0.8} /></instancedMesh>
+    <Glow pts={lamps.p} colors={lamps.c} size={2.6} />
+    <group position={[cabin.x, cabin.y, cabin.z]} rotation={[0, -PI / 2.2, 0]}>
+      <mesh position={[0, 1.6, 0]}><boxGeometry args={[6, 3.2, 4.6]} /><meshStandardMaterial color="#6a4a36" roughness={1} /></mesh>
+      <mesh position={[0, 4.0, 0]} rotation={[0, 0, PI / 4]} scale={[1, 1, 1]}><boxGeometry args={[3.7, 3.7, 5]} /><meshStandardMaterial color="#e8f0fa" roughness={1} /></mesh>
+      <mesh position={[0, 1.7, 2.32]}><planeGeometry args={[1.6, 1.3]} /><meshBasicMaterial color="#ffcf80" /></mesh>
+      <mesh position={[0, 1.7, 2.4]}><planeGeometry args={[5, 4]} /><meshBasicMaterial map={radialTex('rgba(255,200,120,.75)')} transparent depthWrite={false} blending={THREE.AdditiveBlending} /></mesh>
+      <mesh position={[1.9, 4.9, -1]}><boxGeometry args={[0.7, 1.6, 0.7]} /><meshStandardMaterial color="#5a4a44" /></mesh>
+    </group>
+    <Drift n={TOUCH ? 40 : 90} color="#cfeaff" size={0.4} box={[26, 9, 30]} rise={-0.05} />
+    <PetalFall n={TOUCH ? 90 : 200} palette={['#ffffff', '#e8f4ff', '#d4e8ff']} size={0.1} box={[16, 10, 24]} speed={1.1} fx="petals" />
   </>);
 }
 void sst; void mix;

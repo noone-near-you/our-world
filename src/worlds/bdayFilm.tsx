@@ -37,7 +37,7 @@ const HAPPY: Record<string, number> = { sm: 1, eye: 1, bl: 0.4 };
 /* ---------- the car on the road ---------- */
 function placeCar(dt: number, v: number, off = 0) {
   roadAt(BDS.drive.s, v1, tn); CAR.pos.copy(v1); CAR.pos.x += off;   // off: parked at the kerb on the house side
-  CAR.yaw = angDamp(CAR.yaw, Math.atan2(tn.x, tn.z), 8, dt); CAR.pitch = -Math.asin(cl(tn.y, -1, 1)) * 0.9; CAR.roll = Math.sin(CINE.t * 1.7) * 0.006 * (v / 10); CAR.spin += (v * dt) / (VEH.bike ? 0.43 : 0.45); CAR.steer = 0; CAR.lights = 1;
+  CAR.yaw = angDamp(CAR.yaw, Math.atan2(tn.x, tn.z), 8, dt); CAR.pitch += (-Math.asin(cl(tn.y, -1, 1)) * 0.9 - CAR.pitch) * (1 - Math.exp(-5 * dt)); CAR.roll = Math.sin(CINE.t * 1.7) * 0.006 * (v / 10); CAR.spin += (v * dt) / (VEH.bike ? 0.43 : 0.45); CAR.steer = 0; CAR.lights = 1;
 }
 /** how they sit on the SPORTS BIKE: he leans over the tank with both hands on the grips; she sits behind him, legs astride, arms round his waist.
  *  The hands are not posed by hand: the rig is given the world points of the grips / his waist and reaches for them. Legs: lh hip, lk knee, lz splay. */
@@ -135,7 +135,7 @@ let aheadA: THREE.Vector3 | null = null, lastShot = '';
 function placeRoute(R: Route, dt: number, v: number, lightOn = 1) {
   R.at(BDS.drive.s, v1, tn); CAR.pos.copy(v1);
   const yaw = Math.atan2(tn.x, tn.z); CAR.yaw = CINE.t < 0.1 ? yaw : angDamp(CAR.yaw, yaw, 8, dt);
-  CAR.pitch = -Math.asin(cl(tn.y, -1, 1)) * 0.9; CAR.roll = Math.sin(CINE.t * 1.7) * 0.006 * (v / 10); CAR.spin += (v * dt) / (VEH.bike ? 0.43 : 0.45); CAR.steer = 0; CAR.lights = lightOn;
+  CAR.pitch += (-Math.asin(cl(tn.y, -1, 1)) * 0.9 - CAR.pitch) * (1 - Math.exp(-5 * dt)); CAR.roll = Math.sin(CINE.t * 1.7) * 0.006 * (v / 10); CAR.spin += (v * dt) / (VEH.bike ? 0.43 : 0.45); CAR.steer = 0; CAR.lights = lightOn;
 }
 /** one camera angle on the vehicle (returns the field of view) — the bike and the car each get their own framing */
 function shotAt(id: string, t: number, R: Route, pos: THREE.Vector3, lk: THREE.Vector3): number {
@@ -205,7 +205,7 @@ const SC: Record<string, (t: number, dt: number) => void> = {
   /* 3 · the long road to the palace — four more places (each ~36 s) */
   lavender(t, dt) {
     stage(R_LAV, [[0, 'chase'], [12, 'chaseWide'], [24, 'chaseHigh'], [31, 'chase']], t, dt);
-    look('#f2b680', '#fff0d8', 2.3, 260, FAR); lights(['#ffcf90', [CINE.cam.pos.x + 40, 60, CINE.cam.pos.z - 60], 700], ['#ffd0e8', [CAR.pos.x, CAR.pos.y + 6, CAR.pos.z], 160]);
+    look('#f7b09a', '#ffe6dc', 2.3, 300, FAR); lights(['#ffb890', [CINE.cam.pos.x - 40, 40, CINE.cam.pos.z - 80], 700], ['#ffc8e0', [CAR.pos.x, CAR.pos.y + 6, CAR.pos.z], 160]);
   },
   cliff(t, dt) {
     stage(R_CLF, [[0, 'chase'], [12, 'chaseHigh'], [24, 'chaseWide'], [31, 'chase']], t, dt);
@@ -218,7 +218,7 @@ const SC: Record<string, (t: number, dt: number) => void> = {
   wisteria(t, dt) {
     BDFX.petals = 0.85;
     stage(R_WIS, [[0, 'chase'], [12, 'chaseLow'], [24, 'chaseHigh'], [31, 'chase']], t, dt);
-    look('#ffd8d0', '#e6d0ff', 2.1, 70, 1100); lights(['#ffe8c0', [CAR.pos.x, CAR.pos.y + 5, CAR.pos.z - 10], 240], ['#ffd0f0', [CAR.pos.x, CAR.pos.y + 3, CAR.pos.z + 4], 120]);
+    look('#10304a', '#9cc4ee', 1.7, 120, FAR); lights(['#9ad8ff', [CAR.pos.x - 20, CAR.pos.y + 40, CAR.pos.z - 30], 380], ['#ffd8a0', [CAR.pos.x, CAR.pos.y + 4, CAR.pos.z + 3], 130]);
   },
   /* 2b · (bike only) the great rounded ride: the road spirals right round a mountain while we circle it from the heights, then come in close */
   loop(t, dt) {
@@ -446,10 +446,13 @@ export function BdaySet() {
     <BdayScenes scene={scene} birdColor={`hsl(${hue}, 80%, 55%)`} />
   </>);
 }
+const DT = { v: 0 };
 function BdayDriver() {
   useEffect(() => () => { CINE.on = false; CINE.look = null; CINE.lights = null; }, []);   // leaving the birthday world: the bedroom gets its characters, camera and lights back
   useFrame((_, dt) => {
-    dt = Math.min(dt, 0.05); const g = get(), fn = g.world === 'bday' && g.bd ? SC[g.bd] : undefined;
+    // steady steps: frame times wobble by a few ms, and moving the car by that wobble shows up as shaking / back-and-forth. Normal frames use a smoothed step; a real long frame (a hitch) still uses its true length.
+    dt = Math.min(dt, 0.05); DT.v = DT.v ? DT.v + (dt - DT.v) * 0.12 : dt; if (dt < DT.v * 2.2) dt = DT.v;
+    const g = get(), fn = g.world === 'bday' && g.bd ? SC[g.bd] : undefined;
     if (!fn) { if (g.world === 'bday') CINE.on = false; return; }
     if (g.bd !== lastId) { lastId = g.bd; for (const k of Object.keys(BDFX)) BDFX[k] = 0; fxStopAll(); CO.present = false; CO.leaving = false; for (let i = 0; i < 10; i++) { BD.v[i] = false; BD.r[i] = false; } }
     CINE.on = true; CINE.t = (Date.now() - g.bdAt) / 1000; CINE.speaker = '';

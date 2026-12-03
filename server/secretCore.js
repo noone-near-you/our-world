@@ -2,14 +2,6 @@
  *   Cloudflare Pages → functions/api/secret.js      Vercel → api/secret.js
  * Env vars (same names on both): SEC_Q1 / SEC_A1 (answers digits only, forms separated by |), SEC_Q2 / SEC_A2 … up to 60.
  * No SEC_Q1/SEC_A1 → lock skipped. */
-import { handleSecret } from './worker/secret.js';
-
-export default {
-  async fetch(request, env) {
-    if (new URL(request.url).pathname === '/api/secret') return handleSecret(request, env);
-    return env.ASSETS.fetch(request); // your existing site/assets handling
-  },
-};
 
 const enc = new TextEncoder();
 const digits = t => String(t ?? '').replace(/\D+/g, '');

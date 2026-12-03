@@ -11,6 +11,6 @@
   "vars": {
     "SEC_Q1": "How many letters come before the first letter of your name in the English alphabet?",
     "SEC_Q2": "What is the sum of number of letters in our names?",
-    "SEC_Q3": "Which date is very special? - DDMM format, e.g. 1010 for 10th Oct"
+    "SEC_Q3": "When did you become professional artist? - DDMM format, e.g. 1010 for 10th Oct"
   }
 }

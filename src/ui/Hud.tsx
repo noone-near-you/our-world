@@ -564,9 +564,9 @@ function Intro() {
             <span className="ghost">{STORY}</span>
             <span className="live">{STORY.slice(0, storyN)}</span>
           </p>
-          <p className="story-quote">— xx</p>
+          <p className="story-quote">— Raj</p>
         </div>
-        {done && <p className="intro-hint">tap to enter new world</p>}
+        {done && <p className="intro-hint">tap to enter our world</p>}
       </div>
     );
   }
@@ -586,7 +586,7 @@ async function lockCheck(answers: string[]): Promise<{ ok: boolean; locked: bool
   const j = await r.json() as { ok?: boolean; locked?: boolean }; return { ok: !!j.ok, locked: !!j.locked };
 }
 /** 3 wrong tries → locked on this phone for LOCK_HOURS (kept in the browser; the server also brakes guessing per IP) */
-const MAX_TRIES = 4, LOCK_HOURS = 8, LOCK_KEY = 'ow-lock';
+const MAX_TRIES = 3, LOCK_HOURS = 6, LOCK_KEY = 'ow-lock';
 const lockRead = (): { n: number; until: number } => { try { const j = JSON.parse(localStorage.getItem(LOCK_KEY) || '{}'); const o = { n: Number(j.n) || 0, until: Number(j.until) || 0 }; if (o.until && o.until < Date.now()) return { n: 0, until: 0 }; return o; } catch { return { n: 0, until: 0 }; } };
 const lockWrite = (o: { n: number; until: number }) => { try { localStorage.setItem(LOCK_KEY, JSON.stringify(o)); } catch { /* private mode: the server brake still works */ } };
 /** after the secret questions: with sound → the loading screen (all birthday music is downloaded first); without sound nothing is needed */
@@ -649,13 +649,13 @@ function SecurityGate() {
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });
   if (err) return <div className="gate intro-gate security"><div className="sec-unlocked"><p className="eyebrow">The lock can't be reached right now…</p><button className="sec-key go" onClick={() => { setErr(false); if (qs) { setBusy(false); setI(0); answers.current = []; } else load(); }}>Try again</button></div></div>;
-  if (isLocked) return <div className="gate intro-gate security"><div className="sec-unlocked"><div className="sec-heart">🖕</div></div></div>;
+  if (isLocked) return <div className="gate intro-gate security"><div className="sec-unlocked"><div className="sec-heart">♥</div><p className="eyebrow">Locked… this world is only for one person.</p><p className="ld-line">Too many tries. Please come back a little later.</p></div></div>;
   if (!qs) return <div className="gate intro-gate security"><div className="sec-unlocked"><div className="sec-heart">♥</div></div></div>;
   return (
     <div className="gate intro-gate security">
       {ok ? <div className="sec-unlocked"><div className="sec-heart">♥</div><p className="eyebrow">Unlocked… ♥</p></div> : <div className="sec-grid">
         <div className="sec-left">
-          <p className="eyebrow">{bad ? `Wrong Attempt.. Try Again. ${left} ${left === 1 ? 'try' : 'tries'} left.` : `A little query · ${i + 1} of ${qs.length}`}</p>
+          <p className="eyebrow">{bad ? `Not allowed… this world is only for one person. ${left} ${left === 1 ? 'try' : 'tries'} left.` : `A little secret · ${i + 1} of ${qs.length}`}</p>
           <p className="sec-q">{qs[i]}</p>
           <div className={`sec-read${bad ? ' shake' : ''}`}>{val || <i>your answer (numbers)</i>}</div>
         </div>

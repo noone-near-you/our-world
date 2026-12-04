@@ -1606,6 +1606,7 @@ Object.assign(nodes, {
   bday_go: { steps: [{ sfx: 'hmm' }, "One more thing… how do you want to ride?", "My car — just us, the windows open, music on…", "Or on the back of my bike — wind in your hair, holding on tight to me?"],
     options: [ { label: "“The car… let’s take the car.”", next: 'bday_go_car' }, { label: "“The bike! Let me hold on to you.”", next: 'bday_go_bike' } ] },
   bday_go_car: { steps: [{ sfx: 'chime' }, "The car it is. I’ll be right here.", { bday: 'journey' }] },
+  bday_go_now: { steps: [{ bday: 'journey' }] },
   bday_go_bike: { steps: [{ sfx: 'chuckle' }, "Hold on tight, then. I’ll be right here.", { sfx: 'chime' }, { bday: 'journey_bike' }] },
   bday_resume: { steps: ["Come… let’s go back to where we stopped.", { sfx: 'chime' }, { bday: 'resume' }] },
 

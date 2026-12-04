@@ -138,8 +138,8 @@ export const nodes: Record<string, Node> = {
       { label: "“Take me back to the bedroom.”", world: 'bedroom' } ] },
 
   // ---- the white owl's letter: nothing is said when it lands. Only if SHE taps the letter does he ask (a side exchange: afterwards the old conversation simply goes on) ----
-  owl_ask: { steps: [ { sfx: 'heh' }, "Oh… another letter from Hogwarts.", "I guess we visited there before… wanna go again?" ],
-    options: [ { label: "“Yes, let’s go again!”", next: 'owl_go' }, { label: "“Not right now…”", next: 'owl_no' } ] },
+  owl_ask: { steps: [ { sfx: 'heh' }, "Oh… another letter from Hogwarts.", "I guess we visited there before", "This is not your birthday gift… wanna go again?" ],
+    options: [{ label: "“Not right now…”", next: 'owl_no' }, { label: "“Yes, let’s go again!”", next: 'owl_go' }  ] },
   owl_go: { steps: [ { sfx: 'chime' }, "Then hold my hand. Hogwarts is waiting for us.", { hogwarts: true } ] },
   owl_no: { steps: [ { sfx: 'chuckle' }, "Okay. The owl will keep the letter safe." ], then: '@resume' },
 

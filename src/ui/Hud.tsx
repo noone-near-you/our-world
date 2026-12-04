@@ -649,7 +649,7 @@ function SecurityGate() {
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });
   if (err) return <div className="gate intro-gate security"><div className="sec-unlocked"><p className="eyebrow">The lock can't be reached right now…</p><button className="sec-key go" onClick={() => { setErr(false); if (qs) { setBusy(false); setI(0); answers.current = []; } else load(); }}>Try again</button></div></div>;
-  if (isLocked) return <div className="gate intro-gate security"><div className="sec-unlocked"><div className="sec-heart">🖕</div></div></div>;
+  if (isLocked) return <div className="gate intro-gate security"><div className="sec-unlocked"><div className="sec-heart">❄️</div></div></div>;
   if (!qs) return <div className="gate intro-gate security"><div className="sec-unlocked"><div className="sec-heart">♥</div></div></div>;
   return (
     <div className="gate intro-gate security">
